@@ -1,6 +1,8 @@
 ### Certificados digitales - PKI y CA
 
-> **certificados digitales, autoridades certificadoras (CA), infraestructura PKI y generación segura de certificados X.509.**
+> **certificados digitales, autoridades certificadoras (CA), infraestructura PKI y generación segura de certificados X.509, preparados para criptografía post-cuántica (PQC).**
+
+> **Estado PQC (diciembre 2026):** los estándares NIST FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) y FIPS 205 (SLH-DSA) están publicados. OpenSSL ≥ 3.5 genera claves y certificados ML-DSA y SLH-DSA; el intercambio de claves híbrido (X25519MLKEM768, SecP384r1MLKEM1024) ya se despliega en TLS 1.3 (RFC 10024) y SSH (OpenSSH ≥ 10.6 añade además la firma `ssh-mldsa44-ed25519`). Los certificados X.509 con ML-DSA en la Web pública aún no están generalizados (Let's Encrypt los prevé para 02-2027), por lo que hoy se prueban en PKI privadas. Ver la sección [Post-Cuántico](#post-cuántico).
 
 ### Tabla de Contenidos
 
@@ -13,10 +15,12 @@
 - [Guía Paso a Paso](#guía-paso-a-paso)
 - [Scripts Disponibles](#scripts-disponibles)
 - [Herramientas OpenSSL](#herramientas-openssl)
-- [Validación y Verificación](#validación-y-verificación)
+- [Validación y Verificación](#validación)
 - [Cadena de Certificados](#cadena-de-certificados)
 - [Revocación de Certificados](#revocación-de-certificados)
 - [Post-Cuántico](#post-cuántico)
+- [Casos de Uso](#casos-de-uso)
+- [Solución de problemas](#solucion)
 - [Referencias](#referencias)
 
 ---
@@ -37,7 +41,7 @@ Los certificados digitales son documentos electrónicos que:
 3. **Implementar** infraestructura PKI confiable
 4. **Auditar** certificados existentes
 5. **Mantener** y renovar certificados
-6. **Prepararse** para criptografía post-cuántica
+6. **Prepararse** para criptografía post-cuántica (ML-DSA, SLH-DSA, ML-KEM y certificados híbridos)
 
 ---
 
@@ -54,8 +58,8 @@ Un certificado digital es un archivo que contiene:
 | **Emisor** | CA que firma el certificado | `CN=CA Raíz` |
 | **Validez (Desde)** | Fecha de emisión | `01/01/2024` |
 | **Validez (Hasta)** | Fecha de expiración | `01/01/2025` |
-| **Clave Pública** | Clave para cifrado/verificación | RSA 2048 bits |
-| **Firma Digital** | Firma de la CA validando el cert | SHA-256 + RSA |
+| **Clave Pública** | Clave para cifrado/verificación | ECDSA P-384, RSA 3072 o ML-DSA-65 (PQC) |
+| **Firma Digital** | Firma de la CA validando el cert | SHA-384 + ECDSA, o ML-DSA-65 (PQC) |
 | **Extensiones** | Información adicional (SAN, EKU, etc.) | `subjectAltName` |
 | **Huella Digital** | Hash único del certificado | SHA-256 |
 
@@ -123,7 +127,7 @@ Certificados donde el emisor es el propietario.
 
 | Característica | Valor |
 |----------------|-------|
-| **Firma de** | Sí mismo (auto-firmware) |
+| **Firma de** | Sí mismo (auto-firmado) |
 | **Cadena de confianza** | No existe (root = sí mismo) |
 | **Validación automática** |  No (navegador advierte) |
 | **Seguridad MitM** |  Vulnerable sin validación manual |
@@ -245,6 +249,8 @@ MIIEpAIBAAKCAQEA1234567890...
 -----END RSA PRIVATE KEY-----
 ```
 
+> **Nota PQC:** las claves ML-DSA, SLH-DSA y ML-KEM se guardan en formato PKCS#8 (`-----BEGIN PRIVATE KEY-----`); no existe un formato "RSA/EC PRIVATE KEY" para ellas. Sus certificados son mucho más grandes (≈ 5-6 KB con ML-DSA-65, frente a ≈ 1 KB con ECDSA P-384). Se recomienda usar siempre PKCS#8 también en claves clásicas.
+
 ### Archivo CSR (Certificate Signing Request)
 
 ```
@@ -261,47 +267,51 @@ MIICkzCCAXsCAQAwRTELMAkGA1UEBhMCQVU...
 
 ### Matriz de algoritmo y tamaño de clave
 
-| Contexto | Algoritmo | Tamaño | Validez | OCSP | Recomendación |
-|----------|-----------|--------|---------|------|---|
-| **HTTPS Público** | RSA | ≥2048 | 1 año |  Sí | Use Let's Encrypt (gratuito) |
-| **HTTPS Público** | ECDSA | P-256+ | 1 año |  Sí |  Mejor que RSA (más rápido) |
-| **SSH Servidor** | Ed25519 | 256 bits | N/A | N/A |  Óptimo |
-| **Base de Datos** | RSA | ≥2048 | 2-3 años |  Sí | Si es TLS |
-| **VPN/IPsec** | ECDSA | P-256+ | 1-2 años |  Sí |  Recomendado |
-| **Cliente TLS Mutuo** | RSA | ≥2048 | 1 año | Opcional | Validación servidor necesaria |
-| **Firma Código** | RSA | ≥3072 | 3 años |  Sí | Timestamp obligatorio |
-| **Correo S/MIME** | RSA | ≥2048 | 1-3 años |  Opcional | Validación de identidad |
+| Contexto | Clásico (solo transición) | PQC / híbrido (objetivo) | Validez | OCSP | Recomendación |
+|----------|---------------------------|--------------------------|---------|------|---------------|
+| **HTTPS Público** | ECDSA P-384 o RSA ≥ 3072; sin CA P-256 en la cadena | KEX híbrido X25519MLKEM768; ML-DSA-65 cuando la CA lo ofrezca | ≤ 200 días (100 en 2027, 47 en 2029) | Sí (stapling) | Let's Encrypt con ACME y renovación automática |
+| **SSH Servidor** | Ed25519 | `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.6) | N/A | N/A | Híbrido ML-DSA + Ed25519 |
+| **Base de Datos (TLS)** | ECDSA P-384 o RSA ≥ 3072 | KEX híbrido; ML-DSA-65 en PKI privada | 1 año | Sí | Si es TLS |
+| **VPN/IPsec** | ECDSA P-384 | ML-KEM híbrido (RFC 9370); ML-DSA según equipo | 1-2 años | Sí | Recomendado |
+| **Cliente TLS Mutuo** | ECDSA P-384 o RSA ≥ 3072 | ML-DSA-65 en PKI privada | ≤ 1 año | Opcional | Validación servidor necesaria |
+| **Firma Código / Firmware** | RSA ≥ 3072 | ML-DSA-87; LMS/XMSS en firmware | 3 años | Sí | Timestamp obligatorio |
+| **Correo S/MIME** | RSA ≥ 3072 o ECDSA P-384 | ML-DSA/ML-KEM según cliente de correo | 1-3 años | Opcional | Validación de identidad |
 
 ### Tabla de recomendaciones de seguridad (ENS nivel alto)
 
 | Aspecto | Recomendación | Mínimo | Óptimo | Por qué |
 |--------|---------------|--------|---------|---------|
-| **Vigencia** | ≤1 año (90 días recomendado) | 1 año | 90 días | Agilidad criptográfica |
+| **Vigencia** | Públicos: ≤ 200 días (mar-2026), 100 (2027), 47 (2029) según CA/B Forum | 200 días | 47 días con ACME | Agilidad criptográfica |
 | **Nombre** | Literalidad del FQDN | - | CN=ejemplo.com | Evitar wildcard riesgoso |
 | **CA Emisora** | Reconocida y confiable | - | Let's Encrypt, Sectigo, DigiCert | Evita MitM |
 | **Niveles Confianza** | Mínimo 3 | 2 | 4 | Seguridad en profundidad |
-| **Algoritmo Firma** | SHA-256+ | - | SHA-384/512 | SHA-1 deprecated |
-| **Algoritmo Clave** | RSA ≥2048 o ECDSA P-256+ | RSA 2048 | ECDSA P-384 o RSA 4096 | RSA<2048 vulnerable |
-| **Key Exchange** | ECDHE/DHE (PFS) | - | ECDHE-P384 | Evita compromiso histórico |
+| **Cadena de CA** | Sin claves de CA ECDSA P-256 (intermedias incluidas) | - | CA P-384 o ML-DSA | Chrome dejará de confiar el 15-03-2027 |
+| **Algoritmo Firma** | SHA-384/512 (clásico) o ML-DSA / SLH-DSA (PQC) | SHA-256 | ML-DSA-65/87 | SHA-1 deprecado; RSA y ECDSA vulnerables a Shor |
+| **Algoritmo Clave** | ECDSA P-384 o RSA ≥ 3072 (transición); ML-DSA cuando haya soporte | RSA 3072 | ML-DSA-65/87 (o doble certificado) | RSA < 3072 sin margen; NIST IR 8547: obsoleto 2030, no permitido 2035 |
+| **Key Exchange** | ECDHE + ML-KEM híbrido (PFS) | ECDHE-P384 | X25519MLKEM768 o SecP384r1MLKEM1024 | Evita compromiso histórico (Harvest Now, Decrypt Later) |
 | **Validación Cliente** | RFC 5280 path building | - | Strict | Mitiga ataques cadena |
 | **Revocación** | OCSP Stapling | CRL | OCSP Stapling | Rendimiento + seguridad |
-| **Protocolo TLS** | TLS 1.2+ | TLS 1.2 | TLS 1.3 | Elimina debilidades |
+| **Protocolo TLS** | TLS 1.2+ (solo ECDHE + AEAD) | TLS 1.2 | TLS 1.3 con grupo híbrido | Elimina debilidades |
 | **Clave Privada** | Cifrada AES-256 | Sí | AES-256 | Protección en disco |
-| **Hardware de Clave** | HSM/TPM si clasif. | Opcional | Sí | Máxima seguridad |
+| **Hardware de Clave** | HSM/TPM si clasif. (HSM con soporte ML-DSA) | Opcional | Sí | Máxima seguridad |
+| **Agilidad PQC** | Inventario de certificados y claves + plan de migración | Inventario | Inventario automatizado | Cambiar de algoritmo sin rehacer la PKI |
 
 ### NO Hacer
 
 | Configuración | Riesgo | Alternativa |
 |---------------|--------|------------|
 | **Certificado comodín `*.com`** | 🔴 CRÍTICO | Usar dominios específicos |
-| **Validez > 2 años** | 🔴 CRÍTICO | Renovación anual |
-| **RSA < 2048 bits** | 🔴 CRÍTICO | RSA 2048 mínimo |
+| **Validez > 200 días en certificados públicos** | 🔴 CRÍTICO | Renovación automática (ACME) |
+| **RSA < 2048 bits** | 🔴 CRÍTICO | RSA ≥ 3072, ECDSA P-384 o ML-DSA |
+| **CA raíz o intermedia con ECDSA P-256** | 🔴 CRÍTICO (Chrome, 15-03-2027) | ECDSA P-384 o ML-DSA |
 | **Auto-firmado en producción** | 🔴 CRÍTICO | Usar CA confiable |
-| **SHA-1 en certificado** | 🔴 CRÍTICO | SHA-256 o superior |
+| **SHA-1 en certificado** | 🔴 CRÍTICO | SHA-384 o superior |
 | **DES/3DES para cifrar privada** | 🔴 CRÍTICO | AES-256 |
 | **Sin OCSP ni CRL** | 🟠 ALTO | Implementar revocación |
 | **TLS 1.0/1.1** | 🟠 ALTO | TLS 1.2 o 1.3 |
-| **RSA estático (sin PFS)** | 🟠 ALTO | ECDHE o DHE |
+| **RSA estático (sin PFS)** | 🟠 ALTO | ECDHE o DHE, con híbrido ML-KEM |
+| **Solo RSA/ECDSA en datos de larga vida, sin plan PQC** | 🟠 ALTO | KEX híbrido ya, inventario y plan de migración |
+| **RSA 2048 en certificados nuevos** | 🟠 MEDIO | Solo legado; preferir RSA 3072, ECDSA P-384 o ML-DSA |
 | **Certificado sin SAN** | 🟠 MEDIO | Añadir SAN |
 
 ---
@@ -310,21 +320,15 @@ MIICkzCCAXsCAQAwRTELMAkGA1UEBhMCQVU...
 
 ### Crear CA Raíz (Autoridad Certificadora)
 
-#### Paso 1: Generar clave privada RSA (2048 bits)
+> Esta guía crea una PKI **clásica** (RSA 3072). Para ECDSA P-384 sustituir `openssl genrsa -out X.key 3072` por `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out X.key`. Para una PKI **post-cuántica** (ML-DSA) ver [Certificados post-cuánticos con OpenSSL](#certificados-post-cuánticos-con-openssl-35).
+
+#### Paso 1: Generar clave privada RSA (3072 bits)
 
 ```bash
-openssl genrsa -out ca.key 2048
+openssl genrsa -out ca.key 3072
 ```
 
-**Salida esperada**:
-```
-Generating RSA private key, 2048 bit long modulus
-.+++
-.+++
-e is 65537 (0x10001)
-```
-
-**Archivo generado**: `ca.key` (clave privada)
+**Archivo generado**: `ca.key` (clave privada; OpenSSL 3.x no muestra salida si no hay errores)
 
 #### Paso 2: Crear certificado raíz auto-firmado (válido 10 años)
 
@@ -356,7 +360,7 @@ openssl x509 -in ca.crt -text -noout
 #### Paso 1: Generar clave privada
 
 ```bash
-openssl genrsa -out intermediate.key 2048
+openssl genrsa -out intermediate.key 3072
 ```
 
 #### Paso 2: Crear CSR (Certificate Signing Request)
@@ -398,7 +402,7 @@ openssl x509 -req \
 #### Paso 1: Generar clave privada
 
 ```bash
-openssl genrsa -out server.key 2048
+openssl genrsa -out server.key 3072
 ```
 
 #### Paso 2: Crear CSR
@@ -429,10 +433,12 @@ openssl x509 -req \
   -CAkey intermediate.key \
   -CAcreateserial \
   -out server.crt \
-  -days 365 \
+  -days 200 \
   -sha256 \
   -extfile server.ext
 ```
+
+> Validez de 200 días: máximo permitido a los certificados públicos desde mar-2026 (100 días en 2027, 47 en 2029). En una PKI privada puede ser mayor, pero conviene acortarla y automatizar la renovación.
 
 **Archivos generados**:
 - `server.key` - Clave privada (GUARDAR SEGURO)
@@ -443,7 +449,7 @@ openssl x509 -req \
 #### Paso 1: Generar clave privada
 
 ```bash
-openssl genrsa -out client.key 2048
+openssl genrsa -out client.key 3072
 ```
 
 #### Paso 2: Crear CSR
@@ -529,14 +535,16 @@ sh generacert.sh
 ```
 
 **Qué genera**:
-- `MyRootCA.key` - Clave privada CA (2048 bits)
+- `MyRootCA.key` - Clave privada CA (3072 bits)
 - `MyRootCA.pem` - Certificado CA (formato PEM)
 - `MyRootCA.crt` - Certificado CA (formato DER para Windows)
 
 **Parámetros configurables**:
-- Tamaño clave: 2048 bits (por defecto)
-- Validez: 1024 días (configurable)
+- Tamaño clave: RSA 3072 bits (por defecto)
+- Validez: 3652 días (~10 años, configurable)
 - Algoritmo firma: SHA-256
+
+> Los scripts de este repositorio generan certificados **clásicos** (RSA). Para ML-DSA ver [Certificados post-cuánticos con OpenSSL](#certificados-post-cuánticos-con-openssl-35).
 
 ### 🔧 Script: gencerts.sh
 
@@ -556,17 +564,16 @@ sh gencerts.sh
 
 ### 🔧 Script: gentlscert.sh
 
-**Descripción**: Genera certificados TLS específicos para servidores.
+**Descripción**: Genera un autocertificado TLS (RSA 4096, SHA-256, 365 días).
 
 **Uso**:
 ```bash
-sh gentlscert.sh ejemplo.com
+sh gentlscert.sh
 ```
 
 **Genera**:
-- Clave privada servidor
-- Certificado servidor con SAN
-- CSR para firma por CA externa
+- `clave.key` - Clave privada
+- `certificado.crt` - Certificado auto-firmado (solo pruebas; para producción usar una CA)
 
 ### 🔧 Script: checkcerts.sh
 
@@ -702,9 +709,13 @@ openssl rsa -in private.key -pubout -out public.key
 #### Verificar que clave privada coincide con certificado
 
 ```bash
-# Comparar módulos (deben ser iguales)
-openssl x509 -noout -modulus -in cert.crt | openssl md5
-openssl rsa -noout -modulus -in private.key | openssl md5
+# Válido para cualquier algoritmo (RSA, ECDSA, ML-DSA...): comparar la clave pública
+openssl x509 -in cert.crt -noout -pubkey | openssl sha256
+openssl pkey -in private.key -pubout | openssl sha256
+
+# Solo RSA: comparar módulos (deben ser iguales)
+openssl x509 -noout -modulus -in cert.crt | openssl sha256
+openssl rsa -noout -modulus -in private.key | openssl sha256
 ```
 
 #### Conectar a servidor TLS y ver certificado
@@ -723,23 +734,36 @@ openssl s_client -connect ejemplo.com:443 -showcerts
 #### Firmar con certificado (ejemplo)
 
 ```bash
+# Clásico (RSA/ECDSA)
 openssl dgst -sha256 -sign private.key datos.txt > firma.sig
+
+# Post-cuántico (ML-DSA, OpenSSL ≥ 3.5): firma directa, sin hash externo
+openssl pkeyutl -sign -inkey mldsa.key -rawin -in datos.txt -out firma.sig
 ```
 
 #### Verificar firma
 
 ```bash
+# Clásico
 openssl dgst -sha256 -verify public.key -signature firma.sig datos.txt
+
+# Post-cuántico (ML-DSA)
+openssl pkey -in mldsa.key -pubout -out mldsa.pub
+openssl pkeyutl -verify -pubin -inkey mldsa.pub -rawin -in datos.txt -sigfile firma.sig
 ```
 
 ###  Tabla de Comandos OpenSSL Comunes
 
 | Tarea | Comando | Archivo Input | Archivo Output |
 |-------|---------|---------------|----------------|
-| Generar clave RSA | `openssl genrsa -out key.key 2048` | - | `.key` |
-| Generar ECDSA | `openssl ecparam -name prime256v1 -genkey -out key.ec` | - | `.ec` |
+| Generar clave RSA | `openssl genrsa -out key.key 3072` | - | `.key` |
+| Generar ECDSA P-384 | `openssl ecparam -name secp384r1 -genkey -noout -out key.ec` | - | `.ec` |
+| Generar ML-DSA (PQC) | `openssl genpkey -algorithm ML-DSA-65 -out mldsa.key` | - | `.key` |
+| Generar SLH-DSA (PQC) | `openssl genpkey -algorithm SLH-DSA-SHA2-128s -out slh.key` | - | `.key` |
+| Generar ML-KEM (PQC) | `openssl genpkey -algorithm ML-KEM-768 -out mlkem.key` | - | `.key` |
+| Listar algoritmos PQC | `openssl list -signature-algorithms \| grep -Ei "ml-dsa\|slh-dsa"` | - | Terminal |
 | Crear CSR | `openssl req -new -key key.key -out cert.csr` | `.key` | `.csr` |
-| Auto-firmar | `openssl req -x509 -key key.key -days 365 -out cert.crt` | `.key` | `.crt` |
+| Auto-firmar | `openssl req -x509 -key key.key -days 365 -out cert.crt` (también con ML-DSA) | `.key` | `.crt` |
 | Ver certificado | `openssl x509 -in cert.crt -text -noout` | `.crt` | Terminal |
 | Ver CSR | `openssl req -in cert.csr -text -noout` | `.csr` | Terminal |
 | Ver clave privada | `openssl rsa -in key.key -text -noout` | `.key` | Terminal |
@@ -771,9 +795,9 @@ notAfter=Jan  1 00:00:00 2025 GMT
 #### 2. Comprobar que la clave privada coincide
 
 ```bash
-# Calcular MD5 de módulo RSA
-openssl x509 -noout -modulus -in cert.crt | openssl md5
-openssl rsa -noout -modulus -in cert.key | openssl md5
+# Cualquier algoritmo (RSA, ECDSA, ML-DSA...): hash de la clave pública
+openssl x509 -in cert.crt -noout -pubkey | openssl sha256
+openssl pkey -in cert.key -pubout | openssl sha256
 # Deben ser idénticos
 ```
 
@@ -814,7 +838,7 @@ echo -e "\n2. Validez:"
 openssl x509 -in $CERT -noout -dates
 
 echo -e "\n3. Tamaño de clave:"
-openssl x509 -in $CERT -noout -text | grep "Public-Key"
+openssl x509 -in $CERT -noout -text | grep -E "Public-Key|Public Key Algorithm"
 
 echo -e "\n4. Algoritmo de firma:"
 openssl x509 -in $CERT -noout -text | grep "Signature Algorithm"
@@ -827,6 +851,24 @@ openssl x509 -in $CERT -noout -fingerprint -sha256
 
 echo -e "\n7. Verificación de cadena:"
 openssl verify -CAfile ca.pem $CERT && echo "✅ Cadena válida" || echo "❌ Cadena inválida"
+
+echo -e "\n8. Vigencia (máx. 200 días en certificados públicos):"
+NB=$(date -d "$(openssl x509 -in $CERT -noout -startdate | cut -d= -f2)" +%s)
+NA=$(date -d "$(openssl x509 -in $CERT -noout -enddate | cut -d= -f2)" +%s)
+DIAS=$(( (NA - NB) / 86400 ))
+[ $DIAS -le 200 ] && echo "✅ $DIAS días" || echo "🟠 $DIAS días (revisar si es un certificado público)"
+
+echo -e "\n9. Preparación post-cuántica:"
+ALG=$(openssl x509 -in $CERT -noout -text | awk -F': ' '/Public Key Algorithm/ {print $2; exit}')
+case "$ALG" in
+  ML-DSA*|SLH-DSA*) echo "✅ PQC: $ALG" ;;
+  rsaEncryption|id-ecPublicKey|ED25519|ED448) echo "🟠 Clásico ($ALG): planificar migración a ML-DSA/SLH-DSA" ;;
+  *) echo "❓ $ALG" ;;
+esac
+if openssl x509 -in $CERT -noout -text | grep -q "CA:TRUE" && \
+   openssl x509 -in $CERT -noout -text | grep -qE "NIST CURVE: P-256|prime256v1"; then
+  echo "❌ CA con ECDSA P-256: Chrome dejará de confiar el 15-03-2027"
+fi
 ```
 
 ---
@@ -961,45 +1003,159 @@ openssl ocsp -issuer ca.pem -cert cert.pem -url http://ocsp.ca.com
 - `revoked` - Certificado revocado
 - `unknown` - Estado desconocido
 
+> **PQC:** las CRL y las respuestas OCSP firmadas con ML-DSA son mucho mayores (firma de 3309 bytes en ML-DSA-65). Preferir OCSP Stapling y CRL particionadas.
+
 ---
 
 ### Post-Cuántico
 
-### Algoritmos post-cuanticos recomendados
+### Estado a diciembre de 2026
 
-| Algoritmo | Tipo | Tamaño | Estado | Recomendación |
-|-----------|------|--------|--------|--|
-| **ML-KEM-768** (Kyber) | KEX | 768 bits | 🟢 NIST 2024 | Media |
-| **ML-KEM-1024** | KEX | 1024 bits | 🟢 NIST 2024 | Alta |
-| **ML-DSA** (Dilithium) | Firma | 2544 bytes | 🟢 NIST 2024 | Recomendado |
-| **SLH-DSA** (SPHINCS+) | Firma | Variable | 🟢 NIST 2024 | Stateless |
-| **Falcon** | Firma | 897 bytes | 🟢 NIST 2024 | Compacto |
+- **Estándares NIST:** FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) y FIPS 205 (SLH-DSA), publicados en agosto de 2024. FN-DSA (Falcon, FIPS 206) sigue en desarrollo y HQC fue seleccionado en 2025 como respaldo de ML-KEM.
+- **Calendario:** NIST IR 8547 (versión final, octubre de 2026): RSA, ECDSA, EdDSA, DH y ECDH quedan obsoletos después de 2030 y no permitidos después de 2035.
+- **Intercambio de claves (ya desplegable):** TLS 1.3 con X25519MLKEM768 o SecP384r1MLKEM1024 (RFC 10024); SSH con `mlkem768x25519-sha256` (OpenSSH ≥ 9.9).
+- **Firmas:** OpenSSH ≥ 10.6 incorpora `ssh-mldsa44-ed25519` (híbrida). En la Web pública, Chrome dejará de confiar en CA con ECDSA P-256 el 15-03-2027, y Let's Encrypt prevé ML-DSA y Merkle Tree Certificates para 02-2027. Mientras tanto, los certificados ML-DSA se usan en PKI privadas y laboratorios.
+- **Análisis con IA:** Anthropic y OpenAI han confirmado debilidades en parte de la criptografía de Internet (p. ej. HAWK y AES-128 con rondas reducidas); según ambas, los estándares PQC de NIST no están afectados y no hay peligro inmediato.
 
-###  Estrategia de Migración
+> **Importante:** el intercambio de claves híbrido protege la confidencialidad frente a "Harvest Now, Decrypt Later", pero **no autentica**. La autenticación depende del certificado, que sigue siendo RSA/ECDSA hasta que las CA emitan certificados ML-DSA.
 
-**Fase 1 (2024-2025)**: Algoritmos clásicos fortalecidos
+### Algoritmos post-cuánticos recomendados
+
+| Algoritmo | Tipo | Tamaños | Estado | Recomendación |
+|-----------|------|---------|--------|---------------|
+| **ML-KEM-768** (Kyber) | KEM | Clave pública 1184 bytes; texto cifrado 1088 bytes | 🟢 NIST FIPS 203 | Media / Alta |
+| **ML-KEM-1024** | KEM | Clave pública 1568 bytes | 🟢 NIST FIPS 203 | Muy Alta (CNSA 2.0) |
+| **ML-DSA-44** (Dilithium) | Firma | Clave pública 1312 bytes; firma 2420 bytes | 🟢 NIST FIPS 204 | Media |
+| **ML-DSA-65** | Firma | Clave pública 1952 bytes; firma 3309 bytes | 🟢 NIST FIPS 204 | Recomendado |
+| **ML-DSA-87** | Firma | Clave pública 2592 bytes; firma 4627 bytes | 🟢 NIST FIPS 204 | Muy Alta (CNSA 2.0) |
+| **SLH-DSA** (SPHINCS+) | Firma (hash, sin estado) | Clave pública 32-64 bytes; firma 7,8-49 KB | 🟢 NIST FIPS 205 | Alternativa conservadora (CA raíz, firmware) |
+| **FN-DSA** (Falcon) | Firma | Falcon-512: clave pública 897 bytes; firma ≈ 666 bytes | 🟠 FIPS 206 (en desarrollo) | Esperar al estándar final |
+| **X25519MLKEM768** | KEM híbrido | Clave pública 1216 bytes | 🟢 Desplegado en navegadores y CDN (RFC 10024) | Recomendado (TLS 1.3) |
+| **SecP384r1MLKEM1024** | KEM híbrido | P-384 + ML-KEM-1024 | 🟢 RFC 10024 | Máxima seguridad |
+| **ssh-mldsa44-ed25519** | Firma híbrida | ML-DSA-44 + Ed25519 | 🟠 OpenSSH ≥ 10.6 (borrador IETF) | Claves de host y de usuario SSH |
+| **HQC** | KEM (códigos) | — | 🟠 Seleccionado por NIST (2025), en estandarización | Respaldo de ML-KEM |
+| **LMS / XMSS** | Firma con estado | — | 🟢 NIST SP 800-208 | Firmware y arranque seguro |
+
+### Impacto en certificados y PKI
+
+| Aspecto | ECDSA P-384 | ML-DSA-65 | Consecuencia |
+|---------|-------------|-----------|--------------|
+| Clave pública | 97 bytes | 1952 bytes | Certificados mucho más grandes |
+| Firma | ≈ 100 bytes | 3309 bytes | Cada certificado de la cadena suma ≈ 5-6 KB |
+| Cadena de 3 niveles | ≈ 3 KB | ≈ 15-17 KB | Puede superar la ventana inicial de TCP y añadir un viaje de ida y vuelta |
+| Cómputo | Rápido | Rápido (firma y verificación) | Impacto bajo en CPU |
+| Seguridad | Vulnerable a Shor | Resistente a ataques cuánticos conocidos | Objetivo de migración |
+
+Medidas para reducir el impacto: ECH y reanudación de sesión, OCSP Stapling con respuestas pequeñas, menos niveles de intermedias (2-3) y, a medio plazo, Merkle Tree Certificates.
+
+### Certificados post-cuánticos con OpenSSL 3.5
+
+OpenSSL 3.5 o superior incluye ML-KEM, ML-DSA y SLH-DSA en el proveedor por defecto.
+
 ```bash
-# Usar ECDSA P-384 en lugar de RSA-2048
-openssl req -new -x509 \
-  -keyout key.ec \
-  -out cert.ec \
-  -nodes \
+# Comprobar el soporte
+openssl version                                   # OpenSSL 3.5.0 o superior
+openssl list -signature-algorithms | grep -Ei "ml-dsa|slh-dsa"
+openssl list -kem-algorithms | grep -i "ml-kem"
+```
+
+#### Paso 1: CA raíz con ML-DSA
+
+```bash
+openssl genpkey -algorithm ML-DSA-65 -out ca-pqc.key
+
+openssl req -x509 -new -key ca-pqc.key -days 3650 -out ca-pqc.crt \
+  -subj "/C=ES/ST=Madrid/L=Madrid/O=Hacking y Seguridad/CN=CA Raiz PQC" \
+  -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign"
+```
+
+ML-DSA firma el mensaje completo: **no se indica `-sha256`** ni otro resumen. Para seguridad alta o militar (CNSA 2.0) usar `ML-DSA-87`.
+
+#### Paso 2: CA intermedia
+
+```bash
+openssl genpkey -algorithm ML-DSA-65 -out intermediate-pqc.key
+openssl req -new -key intermediate-pqc.key -out intermediate-pqc.csr \
+  -subj "/C=ES/ST=Madrid/L=Madrid/O=Hacking y Seguridad/CN=CA Intermedia PQC"
+
+cat > intermediate-pqc.ext << EOF
+basicConstraints=critical,CA:TRUE,pathlen:0
+keyUsage=critical,keyCertSign,cRLSign
+EOF
+
+openssl x509 -req -in intermediate-pqc.csr \
+  -CA ca-pqc.crt -CAkey ca-pqc.key -CAcreateserial \
+  -out intermediate-pqc.crt -days 1825 -extfile intermediate-pqc.ext
+```
+
+#### Paso 3: Certificado de servidor
+
+```bash
+openssl genpkey -algorithm ML-DSA-65 -out server-pqc.key
+openssl req -new -key server-pqc.key -out server-pqc.csr \
+  -subj "/C=ES/ST=Madrid/L=Madrid/O=Hacking y Seguridad/CN=ejemplo.com"
+
+cat > server-pqc.ext << EOF
+subjectAltName=DNS:ejemplo.com,DNS:www.ejemplo.com
+keyUsage=critical,digitalSignature
+extendedKeyUsage=serverAuth
+EOF
+
+openssl x509 -req -in server-pqc.csr \
+  -CA intermediate-pqc.crt -CAkey intermediate-pqc.key -CAcreateserial \
+  -out server-pqc.crt -days 200 -extfile server-pqc.ext
+```
+
+Con ML-DSA el certificado usa solo `digitalSignature`: **no** incluir `keyEncipherment` (una clave de firma no cifra).
+
+#### Paso 4: Verificar
+
+```bash
+openssl verify -CAfile ca-pqc.crt -untrusted intermediate-pqc.crt server-pqc.crt
+openssl x509 -in server-pqc.crt -noout -text | grep -E "Signature Algorithm|Public Key Algorithm"
+```
+
+**Salida esperada**: `server-pqc.crt: OK` y `ML-DSA-65` como algoritmo de firma y de clave pública.
+
+> El soporte de ML-DSA en el handshake TLS y en los navegadores depende de la versión de la biblioteca y del cliente. Probar siempre en laboratorio antes de publicar un servicio, y mantener un certificado clásico (ECDSA P-384) como alternativa.
+
+#### Claves SLH-DSA y ML-KEM
+
+```bash
+# SLH-DSA: CA raíz de larga vida o firma de firmware (firmas grandes, clave pública pequeña)
+openssl genpkey -algorithm SLH-DSA-SHA2-128s -out slh-ca.key
+
+# ML-KEM: intercambio de claves
+openssl genpkey -algorithm ML-KEM-768 -out mlkem.key
+```
+
+### Estrategia de migración
+
+| Fase | Plazo | Acciones |
+|------|-------|----------|
+| **1. Inventario y limpieza** | Ya | Inventariar certificados, claves y CA; eliminar CA con ECDSA P-256; usar ECDSA P-384 o RSA ≥ 3072; acortar validez y automatizar con ACME |
+| **2. Híbrido en el intercambio de claves** | Ya | TLS 1.3 con X25519MLKEM768 o SecP384r1MLKEM1024; SSH con `mlkem768x25519-sha256`; IPsec con ML-KEM (RFC 9370) |
+| **3. Pruebas de PKI post-cuántica** | 2026-2027 | PKI privada con ML-DSA-65 en laboratorio; claves de host `ssh-mldsa44-ed25519`; HSM con soporte ML-DSA |
+| **4. Certificados PQC en producción** | 2027-2030 | Doble certificado (ECDSA P-384 + ML-DSA) o certificados compuestos (borrador IETF) según soporte de navegadores y CA |
+| **5. Retirada de RSA/ECDSA** | Antes de 2030-2035 | NIST IR 8547: obsoletos después de 2030 y no permitidos después de 2035; LMS/XMSS en firmware |
+
+```bash
+# Fase 1: certificado servidor ECDSA P-384 (en lugar de RSA 2048 o ECDSA P-256)
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out server-ec.key
+openssl req -new -key server-ec.key -out server-ec.csr \
   -subj "/C=ES/O=Org/CN=ejemplo.com"
+
+# Fase 2: comprobar el intercambio de claves híbrido (OpenSSL ≥ 3.5)
+openssl s_client -connect ejemplo.com:443 -tls1_3 -groups X25519MLKEM768 -brief </dev/null
+
+# Fase 3: clave de host SSH híbrida (OpenSSH ≥ 10.6)
+ssh-keygen -t mldsa44-ed25519 -N "" -f /etc/ssh/ssh_host_mldsa44_ed25519_key
 ```
 
-**Fase 2 (2025-2026)**: Híbrido clásico + post-cuántico
-```bash
-# Combinar ECDHE + ML-KEM (requiere OpenSSL 3.0+)
-```
+### Archivo postcuanticos.txt
 
-**Fase 3 (2027+)**: Post-cuántico puro
-```bash
-# Certificados con ML-DSA cuando esté disponible
-```
-
-###  Archivo postcuanticos.txt
-
-Contiene recomendaciones actualizadas sobre algoritmos post-cuánticos.
+Texto divulgativo de 2024 sobre la amenaza cuántica y los primeros estándares NIST. La información actualizada (algoritmos, tamaños, calendario y comandos) está en esta sección.
 
 ---
 
@@ -1013,8 +1169,9 @@ Contiene recomendaciones actualizadas sobre algoritmos post-cuánticos.
 # Instalar Certbot
 sudo apt-get install certbot python3-certbot-nginx
 
-# Generar certificado (automático)
-sudo certbot certonly --nginx -d ejemplo.com -d www.ejemplo.com
+# Generar certificado (automático) con clave ECDSA P-384
+sudo certbot certonly --nginx -d ejemplo.com -d www.ejemplo.com \
+  --key-type ecdsa --elliptic-curve secp384r1
 
 # Renovación automática (cada 90 días)
 sudo certbot renew --quiet
@@ -1037,8 +1194,19 @@ server {
     
     ssl_certificate /etc/letsencrypt/live/ejemplo.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/ejemplo.com/privkey.pem;
+
+    ssl_protocols TLSv1.3 TLSv1.2;
+    # Intercambio de claves híbrido post-cuántico (OpenSSL >= 3.5)
+    ssl_ecdh_curve X25519MLKEM768:SecP384r1MLKEM1024:secp384r1;
+    ssl_prefer_server_ciphers off;
 }
 ```
+
+**Verificar el intercambio híbrido**:
+```bash
+openssl s_client -connect ejemplo.com:443 -tls1_3 -groups X25519MLKEM768 -brief </dev/null
+```
+Un fallo no prueba la ausencia de PQC: comprobar SNI, versión de OpenSSL y conectividad.
 
 ###  Caso 2: VPN con Certificados Personalizados
 
@@ -1131,9 +1299,12 @@ openssl smime -verify -in mensaje.smime \
 
 ###  Caso 5: Certificado Auto-Firmado Local (Desarrollo)
 
+Variante post-cuántica (OpenSSL ≥ 3.5): `openssl req -x509 -newkey ML-DSA-65 -keyout dev.key -out dev.crt -days 365 -nodes -subj "/CN=localhost"`.
+
+
 ```bash
 # Generar en UN comando
-openssl req -x509 -newkey rsa:2048 \
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 \
   -keyout dev.key \
   -out dev.crt \
   -days 365 \
@@ -1173,6 +1344,10 @@ https.createServer(options, (req, res) => {
 | **"CA is not a CA"** | basicConstraints incorrecto | Regenerar con CA:TRUE |
 | **"self signed certificate"** | Navegador no confía | Importar CA raíz en navegador |
 | **"ERR_SSL_VERSION_OR_CIPHER_MISMATCH"** | TLS incompatible | Actualizar servidor/cliente |
+| **"unknown algorithm ML-DSA-65"** | OpenSSL < 3.5 | Actualizar a OpenSSL ≥ 3.5 (`openssl version`) |
+| **Handshake lento o ClientHello rechazado con grupos híbridos** | Middlebox o cliente sin soporte de X25519MLKEM768 | Mantener `secp384r1` como alternativa en `ssl_ecdh_curve` |
+| **Cadena de certificados muy grande** | Certificados ML-DSA (≈ 5-6 KB cada uno) | Reducir niveles de la cadena y usar OCSP Stapling |
+| **Chrome rechaza la cadena (a partir de 15-03-2027)** | CA con ECDSA P-256 | Emitir con una CA P-384 o ML-DSA |
 
 ### 🔧 Diagnóstico
 
@@ -1219,9 +1394,20 @@ openssl req -in cert.csr -text -noout | grep -A10 "Requested Extensions"
 
 -  [RFC 5280](https://tools.ietf.org/html/rfc5280) - X.509 PKI Certificate and CRL Profile
 -  [RFC 6234](https://tools.ietf.org/html/rfc6234) - US Secure Hash Algorithms
--  [RFC 7231](https://tools.ietf.org/html/rfc7231) - HSTS
+-  [RFC 6797](https://www.rfc-editor.org/rfc/rfc6797) - HSTS
 -  [RFC 6960](https://tools.ietf.org/html/rfc6960) - OCSP Protocol
 -  [X.690](https://www.itu.int/rec/T-REC-X.690/en) - DER Encoding
+-  [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024) - Intercambios de claves híbridos PQ/T para TLS 1.3
+-  [RFC 9370](https://www.rfc-editor.org/rfc/rfc9370) - Múltiples intercambios de claves en IKEv2
+
+### Post-Cuántico (NIST)
+
+-  [NIST PQC Project](https://csrc.nist.gov/projects/post-quantum-cryptography)
+-  [FIPS 203 (ML-KEM)](https://csrc.nist.gov/pubs/fips/203/final), [FIPS 204 (ML-DSA)](https://csrc.nist.gov/pubs/fips/204/final), [FIPS 205 (SLH-DSA)](https://csrc.nist.gov/pubs/fips/205/final)
+-  [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final) - Transición a criptografía post-cuántica
+-  [OpenSSH - Notas de versión](https://www.openssh.org/releasenotes.html) - ML-KEM (9.9) y `ssh-mldsa44-ed25519` (10.6)
+-  [Anthropic - Discovering cryptographic weaknesses](https://www.anthropic.com/news/discovering-cryptographic-weaknesses)
+-  Repositorio relacionado: [hackingyseguridad/cifrados](https://github.com/hackingyseguridad/cifrados/)
 
 ###  Guías de Seguridad
 
@@ -1250,7 +1436,8 @@ openssl req -in cert.csr -text -noout | grep -A10 "Requested Extensions"
 
 ```
 certificado/
-├── README.md                    # Este archivo (mejorado)
+├── README.md                    # Resumen
+├── LEEME.md                     # Este archivo (guía detallada)
 ├── LICENSE                      # GPL-3.0
 ├── ca.jpg                       # Diagrama de CA
 ├── generacert.sh                # Generar CA + autocertificado
@@ -1263,7 +1450,7 @@ certificado/
 ├── instalar.sh                  # Instalar dependencias
 ├── apache.txt                   # Configuración Apache
 ├── recomendaciones.txt          # Guía de recomendaciones
-└── postcuanticos.txt            # Información post-cuántica
+└── postcuanticos.txt            # Introducción post-cuántica (2024)
 ```
 
 ---
@@ -1273,15 +1460,22 @@ certificado/
 ### Generar CA raíz 
 
 ```bash
-openssl genrsa -out ca.key 2048
+openssl genrsa -out ca.key 3072
 openssl req -x509 -new -nodes -key ca.key -sha256 -days 3650 -out ca.crt
+```
+
+### Generar CA raíz post-cuántica (OpenSSL ≥ 3.5)
+
+```bash
+openssl genpkey -algorithm ML-DSA-65 -out ca-pqc.key
+openssl req -x509 -new -key ca-pqc.key -days 3650 -out ca-pqc.crt -subj "/CN=CA Raiz PQC"
 ```
 
 ### Crear certificado servidor
 
 ```bash
 openssl req -new -keyout server.key -out server.csr -nodes
-openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 365 -sha256
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 200 -sha256
 ```
 
 ### Verificar cadena
