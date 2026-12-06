@@ -19,6 +19,7 @@
 - [Cadena de Certificados](#cadena-de-certificados)
 - [Revocación de Certificados](#revocación-de-certificados)
 - [Post-Cuántico](#post-cuántico)
+- [Certificados SSH (OpenSSH)](#certificados-ssh-openssh)
 - [Casos de Uso](#casos-de-uso)
 - [Solución de problemas](#solucion)
 - [Referencias](#referencias)
@@ -270,7 +271,7 @@ MIICkzCCAXsCAQAwRTELMAkGA1UEBhMCQVU...
 | Contexto | Clásico (solo transición) | PQC / híbrido (objetivo) | Validez | OCSP | Recomendación |
 |----------|---------------------------|--------------------------|---------|------|---------------|
 | **HTTPS Público** | ECDSA P-384 o RSA ≥ 3072; sin CA P-256 en la cadena | KEX híbrido X25519MLKEM768; ML-DSA-65 cuando la CA lo ofrezca | ≤ 200 días (100 en 2027, 47 en 2029) | Sí (stapling) | Let's Encrypt con ACME y renovación automática |
-| **SSH Servidor** | Ed25519 | `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.6) | N/A | N/A | Híbrido ML-DSA + Ed25519 |
+| **SSH Servidor** | Ed25519 o ECDSA P-384 (indicar `-t` explícitamente) | `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.6) | CA SSH: ≤ 1 año; certificados de usuario: horas o días | N/A (usar `RevokedKeys`) | Certificados SSH con CA propia; híbrido ML-DSA + Ed25519 cuando haya soporte |
 | **Base de Datos (TLS)** | ECDSA P-384 o RSA ≥ 3072 | KEX híbrido; ML-DSA-65 en PKI privada | 1 año | Sí | Si es TLS |
 | **VPN/IPsec** | ECDSA P-384 | ML-KEM híbrido (RFC 9370); ML-DSA según equipo | 1-2 años | Sí | Recomendado |
 | **Cliente TLS Mutuo** | ECDSA P-384 o RSA ≥ 3072 | ML-DSA-65 en PKI privada | ≤ 1 año | Opcional | Validación servidor necesaria |
@@ -1156,6 +1157,120 @@ ssh-keygen -t mldsa44-ed25519 -N "" -f /etc/ssh/ssh_host_mldsa44_ed25519_key
 ### Archivo postcuanticos.txt
 
 Texto divulgativo de 2024 sobre la amenaza cuántica y los primeros estándares NIST. La información actualizada (algoritmos, tamaños, calendario y comandos) está en esta sección.
+
+---
+
+### Certificados SSH (OpenSSH)
+
+Los certificados de OpenSSH **no son X.509**. Tienen un formato propio, más sencillo (sin cadenas de intermedias, sin OCSP ni CRL), y se firman con `ssh-keygen -s`. Una CA SSH firma la clave pública de un usuario o de un servidor y los demás confían solo en la clave pública de esa CA.
+
+| Aspecto | Certificado X.509 (TLS) | Certificado SSH (OpenSSH) |
+|---------|-------------------------|---------------------------|
+| Formato | ASN.1 / DER / PEM | Propio de OpenSSH |
+| Herramienta | `openssl` | `ssh-keygen` |
+| Cadena de confianza | Raíz → intermedia → leaf | Una sola CA, sin intermedias |
+| Revocación | CRL / OCSP | Lista `RevokedKeys` (`ssh-keygen -k`) |
+| Identidad | Subject / SAN | `-I` (identificador) y `-n` (principals) |
+
+#### Cambio de clave por defecto en ssh-keygen **[CONFIRMAR: versión de OpenSSH]**
+
+Según la información recibida, `ssh-keygen` sin parámetros deja de generar Ed25519 y pasa a generar **ECDSA sobre NIST P-384**. Esto afecta a los certificados SSH de forma indirecta:
+
+- El certificado se firma con la clave de la CA y certifica la clave del usuario o servidor. Si se crean sin `-t`, ambas serán ahora ECDSA P-384 y el certificado resultante será de tipo `ecdsa-sha2-nistp384-cert-v01@openssh.com` en lugar de `ssh-ed25519-cert-v01@openssh.com`.
+- El comando `ssh-keygen -s` no cambia; cambia el material con el que se crean las claves.
+- Las CA y claves existentes (Ed25519 o RSA) siguen funcionando. Un certificado conserva el tipo de la clave que certifica.
+- Scripts, automatizaciones y servicios que esperen Ed25519 pueden fallar si dependían del valor por defecto.
+
+**Recomendación:** indicar siempre el tipo de clave de forma explícita (`-t ed25519` o `-t ecdsa -b 384`) y no depender del valor por defecto, que varía entre versiones de OpenSSH.
+
+#### Certificado híbrido post-cuántico `ssh-mldsa87-p384-cert` **[CONFIRMAR: existencia, nombre exacto y versión]**
+
+Se ha indicado un nuevo tipo de certificado que combina ML-DSA-87 con ECDSA P-384. Hasta confirmarlo en las notas de versión:
+
+- Tratarlo como experimental: no se genera por defecto y puede requerir una compilación con soporte para estos algoritmos.
+- No usarlo en producción.
+- Comprobar qué hay disponible en la versión instalada: `ssh -V` y `ssh -Q key-cert`.
+
+Para firma híbrida, el repositorio ya documenta `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.6, ver sección Post-Cuántico).
+
+#### Paso 1: Crear la CA SSH
+
+```bash
+# Tipo explícito: no depender del valor por defecto de ssh-keygen
+ssh-keygen -t ed25519 -f ssh_ca -C "CA SSH Hacking y Seguridad"
+# Alternativa ECDSA P-384
+# ssh-keygen -t ecdsa -b 384 -f ssh_ca -C "CA SSH Hacking y Seguridad"
+```
+
+Genera `ssh_ca` (clave privada de la CA, guardar offline o en HSM) y `ssh_ca.pub` (clave pública que distribuyen los servidores).
+
+#### Paso 2: Certificado de usuario
+
+```bash
+ssh-keygen -t ed25519 -f usuario_key -C "usuario@ejemplo.com"
+
+ssh-keygen -s ssh_ca \
+  -I "usuario@ejemplo.com" \
+  -n usuario,admin \
+  -V +1d \
+  usuario_key.pub
+```
+
+- `-I`: identificador que queda en los registros de sshd.
+- `-n`: principals (usuarios con los que puede entrar).
+- `-V +1d`: validez de un día; para certificados de usuario conviene que sean cortos.
+- Genera `usuario_key-cert.pub`.
+
+#### Paso 3: Certificado de servidor (host)
+
+```bash
+ssh-keygen -s ssh_ca \
+  -I "servidor.ejemplo.com" \
+  -h \
+  -n servidor.ejemplo.com \
+  -V +52w \
+  /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+#### Paso 4: Configurar servidor y cliente
+
+Servidor (`/etc/ssh/sshd_config`):
+
+```
+# Aceptar certificados de usuario firmados por la CA
+TrustedUserCAKeys /etc/ssh/ssh_ca.pub
+# Presentar el certificado del servidor
+HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub
+# Lista de claves revocadas
+RevokedKeys /etc/ssh/revoked_keys
+```
+
+Cliente (`~/.ssh/known_hosts`), para confiar en los servidores firmados por la CA:
+
+```
+@cert-authority *.ejemplo.com ssh-ed25519 AAAA...(contenido de ssh_ca.pub)
+```
+
+#### Paso 5: Inspeccionar y revocar
+
+```bash
+# Ver los datos de un certificado (tipo, principals, validez)
+ssh-keygen -L -f usuario_key-cert.pub
+
+# Revocar una clave o certificado
+ssh-keygen -k -f /etc/ssh/revoked_keys usuario_key.pub
+```
+
+#### Buenas prácticas
+
+| Aspecto | Recomendación |
+|---------|---------------|
+| Tipo de clave | Indicar `-t` siempre; no depender del valor por defecto |
+| CA | Clave privada fuera de línea o en HSM; una CA distinta para usuarios y para servidores |
+| Validez | Usuarios: horas o días. Servidores: hasta 1 año |
+| Principals | Listar usuarios concretos; evitar certificados sin `-n` |
+| Revocación | `RevokedKeys` actualizada y distribuida; preferir validez corta |
+| Inventario | Registrar el tipo de clave de CA, usuarios y hosts para planificar la migración PQC |
 
 ---
 

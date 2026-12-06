@@ -15,7 +15,8 @@
 | Firma PQC | Para firma de certificados y código usar ML-DSA (FIPS 204): ML-DSA-65 (nivel 3) o ML-DSA-87 (nivel 5), o SLH-DSA (FIPS 205) cuando se requiera seguridad basada solo en funciones hash (firmas más grandes y lentas). Durante la transición, considerar certificados híbridos / doble firma (clásico + PQC). |
 | Negociación | Soporte obligatorio de la extensión Supported_Groups para negociar algoritmos de intercambio de llaves de forma segura. Los grupos PQC/híbridos se anuncian a través de esta extensión. |
 | Política de Rechazo | El cliente y el servidor deben abortar la conexión si el certificado está caducado, revocado o si no se puede verificar su estado. Revocación: Consultar al responder OCSP de la CA si el certificado ha sido marcado como "no válido" antes de su fecha de expiración. OCSP Stapling: OCSP firmada de la CA, evitando que el cliente tenga que contactar a la CA directamente. |
-| Autenticación Web/SSH | Uso de certificados X.509v3 (RSA o ECDSA). La clave pública se envía al cliente (navegador) y la clave privada se queda en el servidor. |
+| Autenticación Web | Certificados X.509v3 (ECDSA P-384 o RSA ≥ 3072). La clave pública va en el certificado que presenta el servidor; la clave privada se queda en el servidor. |
+| Autenticación SSH | SSH no usa X.509: OpenSSH tiene su propio formato de certificado (`ssh-keygen -s`). Usar una CA SSH con validez corta y principals concretos. Fijar siempre el tipo de clave con `-t` (el valor por defecto de `ssh-keygen` ha cambiado, **[CONFIRMAR: versión]**). Ver LEEME.md, sección "Certificados SSH (OpenSSH)". |
 | HSTS | HTTP Strict Transport Security. Una cabecera de servidor que obliga al navegador a comunicarse siempre vía HTTPS, desde el inicio, evitando ataques de downgrade y que alguien pueda interceptar el SNI. |
 
 ### Criptografía Post-Cuántica (PQC)
@@ -38,6 +39,8 @@ Recomendaciones PQC:
 - **Claves simétricas**: AES-256 y hash SHA-384 o superior.
 - **No usar** esquemas PQC no estandarizados o descartados por NIST (ej. SIKE, Rainbow) ni implementaciones experimentales en producción.
 - **Software con soporte**: OpenSSL 3.5 o superior (ML-KEM, ML-DSA y SLH-DSA nativos), OpenSSH 9.0 o superior (`sntrup761x25519-sha512`) y 10.0 o superior (`mlkem768x25519-sha256`, por defecto).
+
+**Certificados SSH (OpenSSH):** distintos de X.509. Desde OpenSSH **[CONFIRMAR: versión]**, `ssh-keygen` genera por defecto ECDSA P-384 en lugar de Ed25519, así que los certificados y CA nuevos heredan ese tipo si no se indica `-t`. Detalle en LEEME.md.
 
 ### Comandos PQC con OpenSSL (3.5 o superior)
 
