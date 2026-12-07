@@ -1,7 +1,7 @@
 ###  Certificado digital, recomendaciones de seguridad
 
-Con PQC, el certificado X.509 mantiene su estructura, pero RSA y ECDSA se sustituyen por algoritmos resistentes a la computación cuántica  ML-DSA (FIPS 204) y SLH-DSA (FIPS 205); 
--- las claves y firmas son mucho más grandes, lo que afecta al handshake TLS, a las cadenas de certificados y a dispositivos con pocos recursos. Hoy su uso se limita sobre todo a PKI privadas y pruebas, ya que las CA públicas aún no emiten estos certificados. 
+> Con PQC, **el certificado X.509 mantiene su estructura**, pero RSA y ECDSA se sustituyen por algoritmos resistentes a la computación cuántica  ML-DSA (FIPS 204) y SLH-DSA (FIPS 205); 
+> las claves y firmas son mucho más grandes, lo que afecta al handshake TLS, a las cadenas de certificados y a dispositivos con pocos recursos. Hoy su uso se limita sobre todo a PKI privadas y pruebas, ya que **las CA públicas aún no emiten estos certificados. **
 
 
 | Certificado | Recomendación |
