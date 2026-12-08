@@ -4,6 +4,9 @@
 > las claves y firmas son mucho más grandes, lo que afecta al handshake TLS, a las cadenas de certificados y a dispositivos con pocos recursos. Hoy su uso se limita sobre todo a PKI privadas y pruebas, ya que **las CA públicas aún no emiten estos certificados. **
 
 
+<img style="float:left" alt="Certificados poscuanticos" src="https://github.com/hackingyseguridad/certificado/blob/master/pqc.png">
+
+
 | Certificado | Recomendación |
 |---------------------|--------------------------|
 | Comodín | El certificado debe ser emitido para la literalidad del FQDN nombre completo, evitando utilizar un mismo certificado como comodín para múltiples sitios con `*.dominio` (WildCard). |
