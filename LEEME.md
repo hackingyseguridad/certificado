@@ -271,7 +271,7 @@ MIICkzCCAXsCAQAwRTELMAkGA1UEBhMCQVU...
 | Contexto | Clásico (solo transición) | PQC / híbrido (objetivo) | Validez | OCSP | Recomendación |
 |----------|---------------------------|--------------------------|---------|------|---------------|
 | **HTTPS Público** | ECDSA P-384 o RSA ≥ 3072; sin CA P-256 en la cadena | KEX híbrido X25519MLKEM768; ML-DSA-65 cuando la CA lo ofrezca | ≤ 200 días (100 en 2027, 47 en 2029) | Sí (stapling) | Let's Encrypt con ACME y renovación automática |
-| **SSH Servidor** | Ed25519 o ECDSA P-384 (indicar `-t` explícitamente) | `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.6) | CA SSH: ≤ 1 año; certificados de usuario: horas o días | N/A (usar `RevokedKeys`) | Certificados SSH con CA propia; híbrido ML-DSA + Ed25519 cuando haya soporte |
+| **SSH Servidor** | Ed25519 o ECDSA P-384 (indicar `-t` explícitamente) | `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.7) | CA SSH: ≤ 1 año; certificados de usuario: horas o días | N/A (usar `RevokedKeys`) | Certificados SSH con CA propia; híbrido ML-DSA + Ed25519 cuando haya soporte |
 | **Base de Datos (TLS)** | ECDSA P-384 o RSA ≥ 3072 | KEX híbrido; ML-DSA-65 en PKI privada | 1 año | Sí | Si es TLS |
 | **VPN/IPsec** | ECDSA P-384 | ML-KEM híbrido (RFC 9370); ML-DSA según equipo | 1-2 años | Sí | Recomendado |
 | **Cliente TLS Mutuo** | ECDSA P-384 o RSA ≥ 3072 | ML-DSA-65 en PKI privada | ≤ 1 año | Opcional | Validación servidor necesaria |
@@ -1015,7 +1015,7 @@ openssl ocsp -issuer ca.pem -cert cert.pem -url http://ocsp.ca.com
 - **Estándares NIST:** FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) y FIPS 205 (SLH-DSA), publicados en agosto de 2024. FN-DSA (Falcon, FIPS 206) sigue en desarrollo y HQC fue seleccionado en 2025 como respaldo de ML-KEM.
 - **Calendario:** NIST IR 8547 (versión final, octubre de 2026): RSA, ECDSA, EdDSA, DH y ECDH quedan obsoletos después de 2030 y no permitidos después de 2035.
 - **Intercambio de claves (ya desplegable):** TLS 1.3 con X25519MLKEM768 o SecP384r1MLKEM1024 (RFC 10024); SSH con `mlkem768x25519-sha256` (OpenSSH ≥ 9.9).
-- **Firmas:** OpenSSH ≥ 10.6 incorpora `ssh-mldsa44-ed25519` (híbrida). En la Web pública, Chrome dejará de confiar en CA con ECDSA P-256 el 15-03-2027, y Let's Encrypt prevé ML-DSA y Merkle Tree Certificates para 02-2027. Mientras tanto, los certificados ML-DSA se usan en PKI privadas y laboratorios.
+- **Firmas:** OpenSSH ≥ 10.7 incorpora `ssh-mldsa44-ed25519` (híbrida). En la Web pública, Chrome dejará de confiar en CA con ECDSA P-256 el 15-03-2027, y Let's Encrypt prevé ML-DSA y Merkle Tree Certificates para 02-2027. Mientras tanto, los certificados ML-DSA se usan en PKI privadas y laboratorios.
 - **Análisis con IA:** Anthropic y OpenAI han confirmado debilidades en parte de la criptografía de Internet (p. ej. HAWK y AES-128 con rondas reducidas); según ambas, los estándares PQC de NIST no están afectados y no hay peligro inmediato.
 
 > **Importante:** el intercambio de claves híbrido protege la confidencialidad frente a "Harvest Now, Decrypt Later", pero **no autentica**. La autenticación depende del certificado, que sigue siendo RSA/ECDSA hasta que las CA emitan certificados ML-DSA.
@@ -1033,7 +1033,7 @@ openssl ocsp -issuer ca.pem -cert cert.pem -url http://ocsp.ca.com
 | **FN-DSA** (Falcon) | Firma | Falcon-512: clave pública 897 bytes; firma ≈ 666 bytes | 🟠 FIPS 206 (en desarrollo) | Esperar al estándar final |
 | **X25519MLKEM768** | KEM híbrido | Clave pública 1216 bytes | 🟢 Desplegado en navegadores y CDN (RFC 10024) | Recomendado (TLS 1.3) |
 | **SecP384r1MLKEM1024** | KEM híbrido | P-384 + ML-KEM-1024 | 🟢 RFC 10024 | Máxima seguridad |
-| **ssh-mldsa44-ed25519** | Firma híbrida | ML-DSA-44 + Ed25519 | 🟠 OpenSSH ≥ 10.6 (borrador IETF) | Claves de host y de usuario SSH |
+| **ssh-mldsa44-ed25519** | Firma híbrida | ML-DSA-44 + Ed25519 | 🟠 OpenSSH ≥ 10.7 (borrador IETF) | Claves de host y de usuario SSH |
 | **HQC** | KEM (códigos) | — | 🟠 Seleccionado por NIST (2025), en estandarización | Respaldo de ML-KEM |
 | **LMS / XMSS** | Firma con estado | — | 🟢 NIST SP 800-208 | Firmware y arranque seguro |
 
@@ -1150,7 +1150,7 @@ openssl req -new -key server-ec.key -out server-ec.csr \
 # Fase 2: comprobar el intercambio de claves híbrido (OpenSSL ≥ 3.5)
 openssl s_client -connect ejemplo.com:443 -tls1_3 -groups X25519MLKEM768 -brief </dev/null
 
-# Fase 3: clave de host SSH híbrida (OpenSSH ≥ 10.6)
+# Fase 3: clave de host SSH híbrida (OpenSSH ≥ 10.7)
 ssh-keygen -t mldsa44-ed25519 -N "" -f /etc/ssh/ssh_host_mldsa44_ed25519_key
 ```
 
@@ -1191,7 +1191,7 @@ Se ha indicado un nuevo tipo de certificado que combina ML-DSA-87 con ECDSA P-38
 - No usarlo en producción.
 - Comprobar qué hay disponible en la versión instalada: `ssh -V` y `ssh -Q key-cert`.
 
-Para firma híbrida, el repositorio ya documenta `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.6, ver sección Post-Cuántico).
+Para firma híbrida, el repositorio ya documenta `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.7, ver sección Post-Cuántico).
 
 #### Paso 1: Crear la CA SSH
 
@@ -1520,7 +1520,7 @@ openssl req -in cert.csr -text -noout | grep -A10 "Requested Extensions"
 -  [NIST PQC Project](https://csrc.nist.gov/projects/post-quantum-cryptography)
 -  [FIPS 203 (ML-KEM)](https://csrc.nist.gov/pubs/fips/203/final), [FIPS 204 (ML-DSA)](https://csrc.nist.gov/pubs/fips/204/final), [FIPS 205 (SLH-DSA)](https://csrc.nist.gov/pubs/fips/205/final)
 -  [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final) - Transición a criptografía post-cuántica
--  [OpenSSH - Notas de versión](https://www.openssh.org/releasenotes.html) - ML-KEM (9.9) y `ssh-mldsa44-ed25519` (10.6)
+-  [OpenSSH - Notas de versión](https://www.openssh.org/releasenotes.html) - ML-KEM (9.9) y `ssh-mldsa44-ed25519` (10.7)
 -  [Anthropic - Discovering cryptographic weaknesses](https://www.anthropic.com/news/discovering-cryptographic-weaknesses)
 -  Repositorio relacionado: [hackingyseguridad/cifrados](https://github.com/hackingyseguridad/cifrados/)
 
