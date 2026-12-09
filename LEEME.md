@@ -2,7 +2,7 @@
 
 > **certificados digitales, autoridades certificadoras (CA), infraestructura PKI y generación segura de certificados X.509, preparados para criptografía post-cuántica (PQC).**
 
-> **Estado PQC (diciembre 2026):** los estándares NIST FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) y FIPS 205 (SLH-DSA) están publicados. OpenSSL ≥ 3.5 genera claves y certificados ML-DSA y SLH-DSA; el intercambio de claves híbrido (X25519MLKEM768, SecP384r1MLKEM1024) ya se despliega en TLS 1.3 (RFC 10024) y SSH (OpenSSH ≥ 10.6 añade además la firma `ssh-mldsa44-ed25519`). Los certificados X.509 con ML-DSA en la Web pública aún no están generalizados (Let's Encrypt los prevé para 02-2027), por lo que hoy se prueban en PKI privadas. Ver la sección [Post-Cuántico](#post-cuántico).
+> **Estado PQC (diciembre 2026):** los estándares NIST FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) y FIPS 205 (SLH-DSA) están publicados. OpenSSL ≥ 3.5 genera claves y certificados ML-DSA y SLH-DSA; el intercambio de claves híbrido (X25519MLKEM768, SecP384r1MLKEM1024) ya se despliega en TLS 1.3 (RFC 10024) y SSH (OpenSSH ≥ 10.7 añade además la firma `ssh-mldsa44-ed25519`). Los certificados X.509 con ML-DSA en la Web pública aún no están generalizados (Let's Encrypt los prevé para 02-2027), por lo que hoy se prueban en PKI privadas. Ver la sección [Post-Cuántico](#post-cuántico).
 
 ### Tabla de Contenidos
 
