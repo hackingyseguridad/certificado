@@ -1,6 +1,38 @@
+
 #!/bin/sh
-# Verifica confiabilidad de la CA Entidad Certicadora , un dominio o fqdn
+# (c) hacking y seguridad .com 20226
 # https://github.com/hackingyseguridad/certificado/
+#
+# certificado.sh - Verifica la confiabilidad de la CA de un dominio
+#
+# QUE HACE
+#   Dado un dominio o FQDN, conecta a su puerto 443, extrae la cadena
+#   de certificados completa (servidor, intermedias y raiz si la manda)
+#   y comprueba si esa cadena es de confianza. Ademas escanea los
+#   puertos TLS habituales con nmap y busca subdominios con sublist3r.
+#
+# PARA QUE SIRVE
+#   Para auditar de un vistazo la PKI de un dominio: quien emite su
+#   certificado, si la CA es publica o privada, si la cadena viene
+#   completa y si un equipo normal lo aceptaria sin avisos. Util en
+#   auditorias, para detectar certificados autofirmados, CA privadas
+#   no instaladas, cadenas rotas o emisores inesperados.
+#
+# COMO VALIDA
+#   1. Contra el almacen de CA del sistema.
+#   2. Contra la propia cadena recibida (autofirmado o completa).
+#   3. Con las intermedias recibidas contra la raiz del sistema.
+#   CONFIABLE si alguna validacion pasa, NO CONFIABLE si fallan todas.
+#
+# QUE MUESTRA
+#   Puertos TLS abiertos con su certificado, subdominios, resolucion
+#   DNS, cadena de certificacion (subject e issuer de cada uno),
+#   organizacion, CA raiz, CA intermedia, tipo de PKI y veredicto.
+#
+# USO
+#   ./certificado.sh dominio.com
+#   Requiere nmap, sublist3r, host y openssl.
+
 echo
 
 cat << 'EOF'
