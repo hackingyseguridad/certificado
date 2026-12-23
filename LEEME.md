@@ -4,10 +4,6 @@
 
 > **Estado PQC (diciembre 2026):** los estándares NIST FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) y FIPS 205 (SLH-DSA) están publicados. OpenSSL ≥ 3.5 genera claves y certificados ML-DSA y SLH-DSA; el intercambio de claves híbrido (X25519MLKEM768, SecP384r1MLKEM1024) ya se despliega en TLS 1.3 (RFC 10024) y SSH (OpenSSH ≥ 10.5 añade además la firma híbrida `ssh-mldsa44-ed25519`). Los certificados X.509 con ML-DSA en la Web pública aún no están generalizados (Let's Encrypt los prevé para 02-2027), por lo que hoy se prueban en PKI privadas. Ver la sección [Post-Cuántico](#post-cuántico).
 
-> **Novedades (diciembre 2026):** nuevo script [`verifica_certificado.sh`](#scripts-disponibles) para detectar certificados falsos en cualquier puerto TLS · Chrome anuncia la retirada de confianza a las CA con ECDSA P-256 (15-03-2027) · Let's Encrypt pasa a 64 días (10-02-2027) y ya no ofrece OCSP ni `clientAuth` · OpenSSH tiene en desarrollo cambios en la clave por defecto ([detalle](#certificados-ssh-openssh)).
-
-<img alt="Certificados post-cuánticos" src="pqc.png">
-
 ### Tabla de Contenidos
 
 - [Introducción](#introducción)
