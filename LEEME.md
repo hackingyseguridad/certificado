@@ -2,12 +2,16 @@
 
 > **certificados digitales, autoridades certificadoras (CA), infraestructura PKI y generación segura de certificados X.509, preparados para criptografía post-cuántica (PQC).**
 
-> **Estado PQC (diciembre 2026):** los estándares NIST FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) y FIPS 205 (SLH-DSA) están publicados. OpenSSL ≥ 3.5 genera claves y certificados ML-DSA y SLH-DSA; el intercambio de claves híbrido (X25519MLKEM768, SecP384r1MLKEM1024) ya se despliega en TLS 1.3 (RFC 10024) y SSH (OpenSSH ≥ 10.7 añade además la firma `ssh-mldsa44-ed25519`). Los certificados X.509 con ML-DSA en la Web pública aún no están generalizados (Let's Encrypt los prevé para 02-2027), por lo que hoy se prueban en PKI privadas. Ver la sección [Post-Cuántico](#post-cuántico).
+> **Estado PQC (diciembre 2026):** los estándares NIST FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) y FIPS 205 (SLH-DSA) están publicados. OpenSSL ≥ 3.5 genera claves y certificados ML-DSA y SLH-DSA; el intercambio de claves híbrido (X25519MLKEM768, SecP384r1MLKEM1024) ya se despliega en TLS 1.3 (RFC 10024) y SSH (OpenSSH ≥ 10.5 añade además la firma híbrida `ssh-mldsa44-ed25519`). Los certificados X.509 con ML-DSA en la Web pública aún no están generalizados (Let's Encrypt los prevé para 02-2027), por lo que hoy se prueban en PKI privadas. Ver la sección [Post-Cuántico](#post-cuántico).
+
+> **Novedades (diciembre 2026):** nuevo script [`verifica_certificado.sh`](#scripts-disponibles) para detectar certificados falsos en cualquier puerto TLS · Chrome anuncia la retirada de confianza a las CA con ECDSA P-256 (15-03-2027) · Let's Encrypt pasa a 64 días (10-02-2027) y ya no ofrece OCSP ni `clientAuth` · OpenSSH tiene en desarrollo cambios en la clave por defecto ([detalle](#certificados-ssh-openssh)).
+
+<img alt="Certificados post-cuánticos" src="pqc.png">
 
 ### Tabla de Contenidos
 
 - [Introducción](#introducción)
-- [Certificado Digital](#qué-es-un-certificado-digital)
+- [Certificado Digital](#certificado-digital)
 - [Tipos de Certificados](#tipos-de-certificados)
 - [Infraestructura PKI (Public Key Infrastructure)](#infraestructura-pki)
 - [Extensiones y Formatos](#extensiones-y-formatos)
@@ -104,7 +108,7 @@ Se usan para autenticar servidores web, mail, VPN, etc.
 **Características DV (Let's Encrypt)**:
 ```
 Validación automática
-Renovación automática cada 90 días
+Renovación automática por ACME (90 días; 64 desde el 10-02-2027 y 45 desde el 16-02-2028)
 Gratis y confiable
 Ideal para desarrolladores
 No verifica organización
@@ -120,6 +124,7 @@ Autentican usuarios o aplicaciones en conexiones TLS mutuas.
 | **Validación** | Depende del emisor (puede ser auto-firmado) |
 | **Confianza** | Necesita configuración en servidor |
 | **Renovación** | Manual o automática según CA |
+| **CA pública** | Let's Encrypt ya no emite `clientAuth` (perfil retirado el 08-07-2026): usar una PKI privada |
 | **S/MIME** | Firma y cifrado de correos electrónicos |
 
 ### Certificados Auto-Firmados
@@ -270,8 +275,8 @@ MIICkzCCAXsCAQAwRTELMAkGA1UEBhMCQVU...
 
 | Contexto | Clásico (solo transición) | PQC / híbrido (objetivo) | Validez | OCSP | Recomendación |
 |----------|---------------------------|--------------------------|---------|------|---------------|
-| **HTTPS Público** | ECDSA P-384 o RSA ≥ 3072; sin CA P-256 en la cadena | KEX híbrido X25519MLKEM768; ML-DSA-65 cuando la CA lo ofrezca | ≤ 200 días (100 en 2027, 47 en 2029) | Sí (stapling) | Let's Encrypt con ACME y renovación automática |
-| **SSH Servidor** | Ed25519 o ECDSA P-384 (indicar `-t` explícitamente) | `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.7) | CA SSH: ≤ 1 año; certificados de usuario: horas o días | N/A (usar `RevokedKeys`) | Certificados SSH con CA propia; híbrido ML-DSA + Ed25519 cuando haya soporte |
+| **HTTPS Público** | ECDSA P-384 o RSA ≥ 3072; sin CA P-256 en la cadena | KEX híbrido X25519MLKEM768; ML-DSA-65 cuando la CA lo ofrezca | ≤ 200 días (100 desde 15-03-2027, 47 en 2029) | Si la CA lo ofrece (Let's Encrypt: solo CRL) | Let's Encrypt con ACME y renovación automática |
+| **SSH Servidor** | Ed25519 o ECDSA P-384 (indicar `-t` explícitamente) | `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.5) | CA SSH: ≤ 1 año; certificados de usuario: horas o días | N/A (usar `RevokedKeys`) | Certificados SSH con CA propia; híbrido ML-DSA + Ed25519 cuando haya soporte |
 | **Base de Datos (TLS)** | ECDSA P-384 o RSA ≥ 3072 | KEX híbrido; ML-DSA-65 en PKI privada | 1 año | Sí | Si es TLS |
 | **VPN/IPsec** | ECDSA P-384 | ML-KEM híbrido (RFC 9370); ML-DSA según equipo | 1-2 años | Sí | Recomendado |
 | **Cliente TLS Mutuo** | ECDSA P-384 o RSA ≥ 3072 | ML-DSA-65 en PKI privada | ≤ 1 año | Opcional | Validación servidor necesaria |
@@ -291,7 +296,7 @@ MIICkzCCAXsCAQAwRTELMAkGA1UEBhMCQVU...
 | **Algoritmo Clave** | ECDSA P-384 o RSA ≥ 3072 (transición); ML-DSA cuando haya soporte | RSA 3072 | ML-DSA-65/87 (o doble certificado) | RSA < 3072 sin margen; NIST IR 8547: obsoleto 2030, no permitido 2035 |
 | **Key Exchange** | ECDHE + ML-KEM híbrido (PFS) | ECDHE-P384 | X25519MLKEM768 o SecP384r1MLKEM1024 | Evita compromiso histórico (Harvest Now, Decrypt Later) |
 | **Validación Cliente** | RFC 5280 path building | - | Strict | Mitiga ataques cadena |
-| **Revocación** | OCSP Stapling | CRL | OCSP Stapling | Rendimiento + seguridad |
+| **Revocación** | CRL u OCSP Stapling, según la CA | CRL | OCSP Stapling si la CA tiene OCSP; vigencia corta | Let's Encrypt retiró OCSP en 2025 |
 | **Protocolo TLS** | TLS 1.2+ (solo ECDHE + AEAD) | TLS 1.2 | TLS 1.3 con grupo híbrido | Elimina debilidades |
 | **Clave Privada** | Cifrada AES-256 | Sí | AES-256 | Protección en disco |
 | **Hardware de Clave** | HSM/TPM si clasif. (HSM con soporte ML-DSA) | Opcional | Sí | Máxima seguridad |
@@ -526,130 +531,150 @@ openssl pkcs12 -in certificado.pfx -out certificado.pem -nodes
 
 ### Scripts Disponibles
 
-### 🔧 Script: generacert.sh
+| Script | Para qué sirve | Uso | Requiere |
+|--------|----------------|-----|----------|
+| [`verifica_certificado.sh`](#-script-verifica_certificadosh) | ¿El certificado es auténtico o simulado? (cualquier puerto TLS) | `./verifica_certificado.sh host puerto [nombre]` | openssl |
+| [`verifica_ca.sh`](#-script-verifica_cash) | Auditar la PKI de un dominio | `sh verifica_ca.sh dominio.com` | openssl, nmap, sublist3r, host |
+| [`crt.sh`](#-script-crtsh) | Buscar subdominios en Certificate Transparency | `sh crt.sh dominio.com` | curl, python |
+| [`checkcerts.sh`](#-script-checkcertssh) | Verificación masiva de un listado | `bash checkcerts.sh` | openssl, `fqdn.txt` |
+| [`tlsx.sh`](#-script-tlsxsh) | Detectar certificados problemáticos en masa | `sh tlsx.sh` | tlsx, `fqdn.txt` |
+| [`curlssl.sh`](#-script-curlsslsh) | Ver el detalle de una conexión HTTPS | `bash curlssl.sh https://url` | curl |
+| [`generacert.sh`](#-script-generacertsh) | CA propia + certificado de servidor, instalados en el sistema | `sudo bash generacert.sh` | root, Debian/Kali/Ubuntu |
+| [`gencerts.sh`](#-script-gencertssh) | CA, servidor y cliente para Java (TLS mutuo) | `bash gencerts.sh` | openssl, keytool |
+| [`gentlscert.sh`](#-script-gentlscertsh) | Certificado autofirmado rápido | `bash gentlscert.sh` | openssl ≥ 1.1.1 |
+| [`instalar.sh`](#-script-instalarsh) | Instalar `tlsx` | `bash instalar.sh` | wget, unzip, sudo |
 
-**Descripción**: Genera CA raíz y certificado auto-firmado automáticamente.
+> Los scripts que generan certificados usan **RSA** (clásico). Para ML-DSA ver [Certificados post-cuánticos con OpenSSL](#certificados-post-cuánticos-con-openssl-35). Ejecutar las auditorías solo sobre sistemas propios o con autorización.
 
-**Uso**:
+### 🔧 Script: verifica_certificado.sh
+
+Comprueba si un certificado TLS está **realmente emitido** por la CA que dice. Un autofirmado puede copiar el `subject` y el `issuer` de uno legítimo, pero no la firma de la CA.
+
 ```bash
-sh generacert.sh
+chmod +x verifica_certificado.sh
+# Web, por dominio
+./verifica_certificado.sh hackingyseguridad.com 443
+# Por IP: indicar el nombre que dice ser el certificado (SNI y verificación)
+./verifica_certificado.sh 172.67.214.32 443 hackingyseguridad.com
+# Correo en puerto no estándar
+./verifica_certificado.sh 95.216.43.40 4993 pop3.movistar.es
 ```
 
-**Qué genera**:
-- `MyRootCA.key` - Clave privada CA (3072 bits)
-- `MyRootCA.pem` - Certificado CA (formato PEM)
-- `MyRootCA.crt` - Certificado CA (formato DER para Windows)
+**Muestra:** `subject`, `issuer`, fechas, SAN, resultado de `openssl verify` y veredicto.
 
-**Parámetros configurables**:
-- Tamaño clave: RSA 3072 bits (por defecto)
-- Validez: 3652 días (~10 años, configurable)
-- Algoritmo firma: SHA-256
+| Resultado | Significado |
+|-----------|-------------|
+| `AUTENTICO` | La cadena llega a una CA de confianza **del sistema** y el nombre coincide |
+| `NO AUTENTICO` | Autofirmado, CA privada no instalada, caducado o nombre que no coincide (ver el error de `openssl`) |
+| `SIN CONEXION` | No conecta o el servicio no habla TLS (código de salida 2) |
 
-> Los scripts de este repositorio generan certificados **clásicos** (RSA). Para ML-DSA ver [Certificados post-cuánticos con OpenSSL](#certificados-post-cuánticos-con-openssl-35).
-
-### 🔧 Script: gencerts.sh
-
-**Descripción**: Genera múltiples certificados (CA, servidor, cliente).
-
-**Uso**:
-```bash
-sh gencerts.sh
-```
-
-**Genera**:
-- CA Root
-- CA Intermedia
-- Certificado de servidor
-- Certificado de cliente
-- Cadenas de certificados
-
-### 🔧 Script: gentlscert.sh
-
-**Descripción**: Genera un autocertificado TLS (RSA 4096, SHA-256, 365 días).
-
-**Uso**:
-```bash
-sh gentlscert.sh
-```
-
-**Genera**:
-- `clave.key` - Clave privada
-- `certificado.crt` - Certificado auto-firmado (solo pruebas; para producción usar una CA)
-
-### 🔧 Script: checkcerts.sh
-
-**Descripción**: Verifica certificados existentes.
-
-**Uso**:
-```bash
-sh checkcerts.sh archivo.crt
-```
-
-**Información proporcionada**:
-- Sujeto y emisor
-- Fechas de validez
-- Algoritmos utilizados
-- Extensiones presentes
-- Estado de revocación
-
-### 🔧 Script: curlssl.sh
-
-**Descripción**: Prueba certificados en conexiones HTTPS.
-
-**Uso**:
-```bash
-sh curlssl.sh https://ejemplo.com
-```
-
-**Verifica**:
-- Validez del certificado
-- Cadena de confianza
-- Extensiones TLS
-- Protocolos soportados
-
-### 🔧 Script: tlsx.sh
-
-**Descripción**: Análisis detallado de TLS en servidor remoto.
-
-**Uso**:
-```bash
-sh tlsx.sh ejemplo.com:443
-```
-
-**Analiza**:
-- Versiones TLS soportadas
-- Cifrados disponibles
-- Certificados presentados
-- Vulnerabilidades conocidas
+**Limitaciones:**
+- No comprueba revocación (CRL/OCSP).
+- El código de salida es 0 tanto con `AUTENTICO` como con `NO AUTENTICO`: en automatizaciones hay que leer el texto.
+- Indicar siempre el nombre DNS como tercer argumento al conectar por IP (no verifica SAN de tipo IP).
+- No negocia STARTTLS (puertos 25, 587, 143, 110).
+- Si la CA propia está instalada en el equipo (p. ej. tras `generacert.sh`), sus certificados saldrán como `AUTENTICO`.
 
 ### 🔧 Script: verifica_ca.sh
 
-**Descripción**: Verifica la validez de una CA y su cadena.
+Audita la PKI de un dominio: escanea puertos TLS con `nmap --script=ssl-cert`, busca subdominios con `sublist3r`, resuelve DNS y muestra la cadena del puerto 443, la organización, CA raíz e intermedia, el tipo de PKI y un veredicto.
 
-**Uso**:
 ```bash
-sh verifica_ca.sh ca.crt
+sh verifica_ca.sh ejemplo.com
 ```
 
-**Verifica**:
-- Auto-firma (si aplica)
-- Cadena de confianza
-- Extensiones basicConstraints
-- Claves válidas
+> ⚠️ **No usar su veredicto para detectar certificados falsos.** Una de sus tres validaciones usa la propia cadena recibida como CA de confianza, por lo que un **autofirmado puede salir como `CERTIFICADO CONFIABLE`**. Tampoco comprueba que el nombre coincida. Para autenticidad usar `verifica_certificado.sh`. La clasificación Pública/Privada se basa en el nombre de la CA y es orientativa.
+
+### 🔧 Script: crt.sh
+
+Busca nombres de un dominio en los registros de Certificate Transparency (crt.sh).
+
+```bash
+sh crt.sh hackingyseguridad.com
+```
+
+> ⚠️ Pendiente de revisar: consulta `https://crt.sh/api/v1/domain?q=`, que no es el formato de consulta habitual de crt.sh, y sus dos últimas órdenes usan una variable `RAW` sin definir. Alternativa:
+>
+> ```bash
+> curl -s "https://crt.sh/?q=%25.ejemplo.com&output=json" | \
+>   python3 -c 'import json,sys; print("\n".join(sorted({n for c in json.load(sys.stdin) for n in c["name_value"].split()})))'
+> ```
+
+### 🔧 Script: checkcerts.sh
+
+Recorre `fqdn.txt` y muestra la línea `Verification` de `openssl s_client` para cada entrada.
+
+```bash
+printf 'ejemplo.com:443\nwww.ejemplo.com:443\n' > fqdn.txt
+bash checkcerts.sh < /dev/null
+```
+
+Cada línea debe ir como `host:puerto`. Se redirige `/dev/null` para que `s_client` no quede esperando entrada. No comprueba que el nombre coincida con el certificado.
+
+### 🔧 Script: tlsx.sh
+
+Ejecuta `tlsx` sobre `fqdn.txt` y marca certificados caducados (`-ex`), autofirmados (`-ss`), con nombre que no coincide (`-mm`), revocados (`-re`) y no confiables (`-un`).
+
+```bash
+sh tlsx.sh      # no admite argumentos: lee fqdn.txt
+```
+
+### 🔧 Script: curlssl.sh
+
+Muestra con `curl -vvv` la negociación TLS, el certificado y las cabeceras.
+
+```bash
+bash curlssl.sh https://ejemplo.com
+```
+
+> Usa `-k`, así que **no valida el certificado** (el `--cacert MyRootCA.crt` no tiene efecto). Sirve para inspeccionar, no para verificar.
+
+### 🔧 Script: generacert.sh
+
+Crea la CA raíz `MyRootCA` (RSA 3072, 3652 días), la registra como de confianza en el sistema y firma un certificado de servidor (RSA 3072, SAN `dominio` y `www.dominio`, 825 días). Antes de ejecutarlo, cambiar la variable `DOMINIO`.
+
+```bash
+sudo bash generacert.sh
+```
+
+| Fichero | Contenido |
+|---------|-----------|
+| `/etc/ssl/private/MyRootCA.key` | Clave privada de la CA (600) |
+| `/etc/ssl/certs/MyRootCA.pem` | Certificado raíz (PEM) |
+| `/etc/ssl/certs/MyRootCA.crt` | Certificado raíz (DER, para Windows) |
+| `/usr/local/share/ca-certificates/MyRootCA.crt` | Copia registrada en el sistema |
+| `/etc/ssl/private/<dominio>.key` | Clave privada del servidor (600) |
+| `/etc/ssl/certs/<dominio>.pem` | Certificado del servidor |
+
+> ⚠️ Quien tenga `MyRootCA.key` puede suplantar **cualquier dominio** en los equipos que confíen en ella. No copiarla ni subirla a Git. El certificado de servidor no incluye `extendedKeyUsage=serverAuth`, que los clientes de Apple exigen: añadirlo a las extensiones si se van a usar.
+
+### 🔧 Script: gencerts.sh
+
+Genera en el directorio actual, con claves RSA 4096 y validez de 730 días: CA (`ca.pem`, `ca.key`), servidor (`hacking1.pem`, `.pfx`, `.keystore.jks`), cliente (`client_cdg.*`) y los truststore Java. No crea CA intermedia.
+
+```bash
+bash gencerts.sh
+```
+
+> ⚠️ Solo laboratorio: la contraseña `Hacking0` va escrita en el script y las claves `.key` quedan sin cifrar. Los certificados firmados **no llevan SAN** (ni las extensiones `server_req`/`v3_req`, al no pasar `-extfile`), así que navegadores y clientes que verifiquen el nombre los rechazarán.
+
+### 🔧 Script: gentlscert.sh
+
+Genera `clave.key` (RSA 4096, sin contraseña, 600) y `certificado.crt` (autofirmado, SHA-256, 365 días, SAN `dominio` y `www.dominio`). Cambiar la variable `DOMINIO`.
+
+```bash
+bash gentlscert.sh
+```
 
 ### 🔧 Script: instalar.sh
 
-**Descripción**: Instala dependencias necesarias (OpenSSL, herramientas).
+Descarga `tlsx` v1.1.9 (Linux amd64) y lo mueve a `/usr/local/bin/`. No instala OpenSSL.
 
-**Uso**:
 ```bash
-sudo sh instalar.sh
+bash instalar.sh
 ```
 
-**Instala en**:
-- Ubuntu/Debian: openssl, curl, git
-- CentOS/RHEL: openssl, curl, git
-- macOS: openssl via brew
+> ⚠️ Aplica `chmod 777 *.sh` en el directorio actual, lo que permite a cualquier usuario local modificar los scripts. Después: `chmod 755 *.sh`.
 
 ---
 
@@ -681,7 +706,8 @@ openssl verify -CAfile ca.pem cert.pem
 
 **Salida**:
 - `cert.pem: OK` - Cadena válida
-- `error 20 at depth 0` - Certificado no es CA raíz
+- `error 18` - Certificado autofirmado
+- `error 20` - No se encuentra el certificado del emisor (falta la intermedia o la raíz)
 
 #### Extraer información de CSR
 
@@ -689,7 +715,7 @@ openssl verify -CAfile ca.pem cert.pem
 openssl req -in cert.csr -text -noout
 ```
 
-#### Convertir certificado a texto legible
+#### Convertir certificado de PEM a DER
 
 ```bash
 openssl x509 -in cert.crt -outform DER -out cert.der
@@ -946,6 +972,8 @@ bind :443 ssl crt /path/to/server.pem
 
 ###  Revocar un certificado
 
+> Las CA públicas reducen el uso de OCSP: Let's Encrypt lo retiró en 2025 y sus certificados solo incluyen el punto de distribución de CRL.
+
 #### Paso 1: Crear base de datos de revocación (CA)
 
 ```bash
@@ -1015,7 +1043,7 @@ openssl ocsp -issuer ca.pem -cert cert.pem -url http://ocsp.ca.com
 - **Estándares NIST:** FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) y FIPS 205 (SLH-DSA), publicados en agosto de 2024. FN-DSA (Falcon, FIPS 206) sigue en desarrollo y HQC fue seleccionado en 2025 como respaldo de ML-KEM.
 - **Calendario:** NIST IR 8547 (versión final, octubre de 2026): RSA, ECDSA, EdDSA, DH y ECDH quedan obsoletos después de 2030 y no permitidos después de 2035.
 - **Intercambio de claves (ya desplegable):** TLS 1.3 con X25519MLKEM768 o SecP384r1MLKEM1024 (RFC 10024); SSH con `mlkem768x25519-sha256` (OpenSSH ≥ 9.9).
-- **Firmas:** OpenSSH ≥ 10.7 incorpora `ssh-mldsa44-ed25519` (híbrida). En la Web pública, Chrome dejará de confiar en CA con ECDSA P-256 el 15-03-2027, y Let's Encrypt prevé ML-DSA y Merkle Tree Certificates para 02-2027. Mientras tanto, los certificados ML-DSA se usan en PKI privadas y laboratorios.
+- **Firmas:** OpenSSH 10.4 introdujo ML-DSA-44 + Ed25519 como experimental; 10.5 lo estandariza como `ssh-mldsa44-ed25519` (las claves experimentales deben regenerarse) y 10.6p2 lo admite como firma de CA. En la Web pública, Chrome dejará de confiar en CA con ECDSA P-256 el 15-03-2027, y Let's Encrypt prevé ML-DSA y Merkle Tree Certificates para 02-2027. Mientras tanto, los certificados ML-DSA se usan en PKI privadas y laboratorios.
 - **Análisis con IA:** Anthropic y OpenAI han confirmado debilidades en parte de la criptografía de Internet (p. ej. HAWK y AES-128 con rondas reducidas); según ambas, los estándares PQC de NIST no están afectados y no hay peligro inmediato.
 
 > **Importante:** el intercambio de claves híbrido protege la confidencialidad frente a "Harvest Now, Decrypt Later", pero **no autentica**. La autenticación depende del certificado, que sigue siendo RSA/ECDSA hasta que las CA emitan certificados ML-DSA.
@@ -1033,7 +1061,7 @@ openssl ocsp -issuer ca.pem -cert cert.pem -url http://ocsp.ca.com
 | **FN-DSA** (Falcon) | Firma | Falcon-512: clave pública 897 bytes; firma ≈ 666 bytes | 🟠 FIPS 206 (en desarrollo) | Esperar al estándar final |
 | **X25519MLKEM768** | KEM híbrido | Clave pública 1216 bytes | 🟢 Desplegado en navegadores y CDN (RFC 10024) | Recomendado (TLS 1.3) |
 | **SecP384r1MLKEM1024** | KEM híbrido | P-384 + ML-KEM-1024 | 🟢 RFC 10024 | Máxima seguridad |
-| **ssh-mldsa44-ed25519** | Firma híbrida | ML-DSA-44 + Ed25519 | 🟠 OpenSSH ≥ 10.7 (borrador IETF) | Claves de host y de usuario SSH |
+| **ssh-mldsa44-ed25519** | Firma híbrida | ML-DSA-44 + Ed25519 | 🟠 OpenSSH ≥ 10.5 (borrador IETF) | Claves de host y de usuario SSH |
 | **HQC** | KEM (códigos) | — | 🟠 Seleccionado por NIST (2025), en estandarización | Respaldo de ML-KEM |
 | **LMS / XMSS** | Firma con estado | — | 🟢 NIST SP 800-208 | Firmware y arranque seguro |
 
@@ -1051,7 +1079,7 @@ Medidas para reducir el impacto: ECH y reanudación de sesión, OCSP Stapling co
 
 ### Certificados post-cuánticos con OpenSSL 3.5
 
-OpenSSL 3.5 o superior incluye ML-KEM, ML-DSA y SLH-DSA en el proveedor por defecto.
+OpenSSL 3.5 o superior incluye ML-KEM, ML-DSA y SLH-DSA en el proveedor por defecto. Usar versiones parcheadas (01-12-2026: 4.1.1, 4.0.4 o 3.5.10 LTS), o el paquete actualizado de la distribución. Las ramas 3.0.x no incluyen estos algoritmos.
 
 ```bash
 # Comprobar el soporte
@@ -1137,7 +1165,7 @@ openssl genpkey -algorithm ML-KEM-768 -out mlkem.key
 |------|-------|----------|
 | **1. Inventario y limpieza** | Ya | Inventariar certificados, claves y CA; eliminar CA con ECDSA P-256; usar ECDSA P-384 o RSA ≥ 3072; acortar validez y automatizar con ACME |
 | **2. Híbrido en el intercambio de claves** | Ya | TLS 1.3 con X25519MLKEM768 o SecP384r1MLKEM1024; SSH con `mlkem768x25519-sha256`; IPsec con ML-KEM (RFC 9370) |
-| **3. Pruebas de PKI post-cuántica** | 2026-2027 | PKI privada con ML-DSA-65 en laboratorio; claves de host `ssh-mldsa44-ed25519`; HSM con soporte ML-DSA |
+| **3. Pruebas de PKI post-cuántica** | 2026-2027 | PKI privada con ML-DSA-65 en laboratorio; claves de host `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.5); HSM con soporte ML-DSA |
 | **4. Certificados PQC en producción** | 2027-2030 | Doble certificado (ECDSA P-384 + ML-DSA) o certificados compuestos (borrador IETF) según soporte de navegadores y CA |
 | **5. Retirada de RSA/ECDSA** | Antes de 2030-2035 | NIST IR 8547: obsoletos después de 2030 y no permitidos después de 2035; LMS/XMSS en firmware |
 
@@ -1150,7 +1178,7 @@ openssl req -new -key server-ec.key -out server-ec.csr \
 # Fase 2: comprobar el intercambio de claves híbrido (OpenSSL ≥ 3.5)
 openssl s_client -connect ejemplo.com:443 -tls1_3 -groups X25519MLKEM768 -brief </dev/null
 
-# Fase 3: clave de host SSH híbrida (OpenSSH ≥ 10.7)
+# Fase 3: clave de host SSH híbrida (OpenSSH ≥ 10.5)
 ssh-keygen -t mldsa44-ed25519 -N "" -f /etc/ssh/ssh_host_mldsa44_ed25519_key
 ```
 
@@ -1172,26 +1200,19 @@ Los certificados de OpenSSH **no son X.509**. Tienen un formato propio, más sen
 | Revocación | CRL / OCSP | Lista `RevokedKeys` (`ssh-keygen -k`) |
 | Identidad | Subject / SAN | `-I` (identificador) y `-n` (principals) |
 
-#### Cambio de clave por defecto en ssh-keygen **[CONFIRMAR: versión de OpenSSH]**
+#### Cambio de clave por defecto en ssh-keygen (en desarrollo)
 
-Según la información recibida, `ssh-keygen` sin parámetros deja de generar Ed25519 y pasa a generar **ECDSA sobre NIST P-384**. Esto afecta a los certificados SSH de forma indirecta:
+A diciembre de 2026, el árbol de desarrollo de OpenSSH hace que `ssh-keygen` sin parámetros genere **ECDSA NIST P-384** en lugar de Ed25519. **Aún no está en ninguna versión publicada** (la última es 10.6p2). Cuando llegue:
 
-- El certificado se firma con la clave de la CA y certifica la clave del usuario o servidor. Si se crean sin `-t`, ambas serán ahora ECDSA P-384 y el certificado resultante será de tipo `ecdsa-sha2-nistp384-cert-v01@openssh.com` en lugar de `ssh-ed25519-cert-v01@openssh.com`.
-- El comando `ssh-keygen -s` no cambia; cambia el material con el que se crean las claves.
-- Las CA y claves existentes (Ed25519 o RSA) siguen funcionando. Un certificado conserva el tipo de la clave que certifica.
-- Scripts, automatizaciones y servicios que esperen Ed25519 pueden fallar si dependían del valor por defecto.
+- Las CA y claves creadas sin `-t` serán ECDSA P-384 y sus certificados `ecdsa-sha2-nistp384-cert-v01@openssh.com`.
+- Las CA y claves existentes (Ed25519 o RSA) siguen funcionando.
+- Revisar `CASignatureAlgorithms`, listas de algoritmos permitidos y automatizaciones que esperen Ed25519.
 
-**Recomendación:** indicar siempre el tipo de clave de forma explícita (`-t ed25519` o `-t ecdsa -b 384`) y no depender del valor por defecto, que varía entre versiones de OpenSSH.
+**Recomendación:** indicar siempre el tipo de clave (`-t ed25519` o `-t ecdsa -b 384`).
 
-#### Certificado híbrido post-cuántico `ssh-mldsa87-p384-cert` **[CONFIRMAR: existencia, nombre exacto y versión]**
+#### Híbrido post-cuántico `ssh-mldsa87-p384` (en desarrollo)
 
-Se ha indicado un nuevo tipo de certificado que combina ML-DSA-87 con ECDSA P-384. Hasta confirmarlo en las notas de versión:
-
-- Tratarlo como experimental: no se genera por defecto y puede requerir una compilación con soporte para estos algoritmos.
-- No usarlo en producción.
-- Comprobar qué hay disponible en la versión instalada: `ssh -V` y `ssh -Q key-cert`.
-
-Para firma híbrida, el repositorio ya documenta `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.7, ver sección Post-Cuántico).
+Combina ML-DSA-87 con ECDSA P-384 (certificado `ssh-mldsa87-p384-cert`). Se incorporó al código de desarrollo en diciembre de 2026, **no está activado por defecto ni en ninguna versión publicada**: no usar en producción. Comprobar lo disponible con `ssh -V` y `ssh -Q key-cert`. La opción publicada para firma híbrida es `ssh-mldsa44-ed25519` (OpenSSH ≥ 10.5).
 
 #### Paso 1: Crear la CA SSH
 
@@ -1288,7 +1309,7 @@ sudo apt-get install certbot python3-certbot-nginx
 sudo certbot certonly --nginx -d ejemplo.com -d www.ejemplo.com \
   --key-type ecdsa --elliptic-curve secp384r1
 
-# Renovación automática (cada 90 días)
+# Renovación: programar a diario (certbot renueva cuando toca; no fijar ciclos de 60-90 días)
 sudo certbot renew --quiet
 
 # Verificar certificado
@@ -1328,8 +1349,8 @@ Un fallo no prueba la ausencia de PQC: comprobar SNI, versión de OpenSSL y cone
 **Objetivo**: PKI privada para VPN empresarial
 
 ```bash
-# 1. Generar CA raíz
-sh generacert.sh
+# 1. Generar CA raíz (instala MyRootCA en /etc/ssl; usar como root)
+bash generacert.sh
 
 # 2. Generar certificado servidor VPN
 openssl req -new -nodes \
@@ -1339,14 +1360,15 @@ openssl req -new -nodes \
 
 # 3. Firmar con CA
 openssl x509 -req -in vpn-server.csr \
-  -CA MyRootCA.pem \
-  -CAkey MyRootCA.key \
+  -CA /etc/ssl/certs/MyRootCA.pem \
+  -CAkey /etc/ssl/private/MyRootCA.key \
   -CAcreateserial \
   -out vpn-server.crt \
-  -days 365 -sha256
+  -days 365 -sha256 \
+  -extfile <(printf 'subjectAltName=DNS:vpn.empresa.local\nextendedKeyUsage=serverAuth')
 
 # 4. Configurar OpenVPN
-cp MyRootCA.pem /etc/openvpn/ca.crt
+cp /etc/ssl/certs/MyRootCA.pem /etc/openvpn/ca.crt
 cp vpn-server.crt /etc/openvpn/server.crt
 cp vpn-server.key /etc/openvpn/server.key
 ```
@@ -1364,23 +1386,24 @@ openssl req -new -nodes \
 
 # 2. Firmar certificado cliente
 openssl x509 -req -in client.csr \
-  -CA MyRootCA.pem \
-  -CAkey MyRootCA.key \
+  -CA /etc/ssl/certs/MyRootCA.pem \
+  -CAkey /etc/ssl/private/MyRootCA.key \
   -CAcreateserial \
   -out client.crt \
-  -days 365 -sha256
+  -days 365 -sha256 \
+  -extfile <(printf 'extendedKeyUsage=clientAuth')
 
 # 3. Crear PKCS#12 para importar en navegador/app
 openssl pkcs12 -export \
   -out client.p12 \
   -inkey client.key \
   -in client.crt \
-  -certfile MyRootCA.pem
+  -certfile /etc/ssl/certs/MyRootCA.pem
 
 # 4. Configurar servidor (Apache ejemplo)
 SSLCertificateFile server.crt
 SSLCertificateKeyFile server.key
-SSLCACertificateFile MyRootCA.pem
+SSLCACertificateFile /etc/ssl/certs/MyRootCA.pem
 SSLVerifyClient require
 SSLVerifyDepth 2
 ```
@@ -1409,7 +1432,7 @@ openssl smime -sign -in mensaje.txt \
 
 # Verificar firma
 openssl smime -verify -in mensaje.smime \
-  -CAfile MyRootCA.pem
+  -CAfile email.crt   # autofirmado: se confía en el propio certificado
 ```
 
 ###  Caso 5: Certificado Auto-Firmado Local (Desarrollo)
@@ -1520,7 +1543,8 @@ openssl req -in cert.csr -text -noout | grep -A10 "Requested Extensions"
 -  [NIST PQC Project](https://csrc.nist.gov/projects/post-quantum-cryptography)
 -  [FIPS 203 (ML-KEM)](https://csrc.nist.gov/pubs/fips/203/final), [FIPS 204 (ML-DSA)](https://csrc.nist.gov/pubs/fips/204/final), [FIPS 205 (SLH-DSA)](https://csrc.nist.gov/pubs/fips/205/final)
 -  [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final) - Transición a criptografía post-cuántica
--  [OpenSSH - Notas de versión](https://www.openssh.org/releasenotes.html) - ML-KEM (9.9) y `ssh-mldsa44-ed25519` (10.7)
+-  [OpenSSH - Notas de versión](https://www.openssh.org/releasenotes.html) - ML-KEM (9.9) y `ssh-mldsa44-ed25519` (10.5)
+-  [Let's Encrypt - Cambios previstos](https://letsencrypt.org/upcoming-features) - Vigencias, OCSP y `clientAuth`
 -  [Anthropic - Discovering cryptographic weaknesses](https://www.anthropic.com/news/discovering-cryptographic-weaknesses)
 -  Repositorio relacionado: [hackingyseguridad/cifrados](https://github.com/hackingyseguridad/cifrados/)
 
@@ -1551,22 +1575,27 @@ openssl req -in cert.csr -text -noout | grep -A10 "Requested Extensions"
 
 ```
 certificado/
-├── README.md                    # Resumen
-├── LEEME.md                     # Este archivo (guía detallada)
-├── LICENSE                      # GPL-3.0
-├── ca.jpg                       # Diagrama de CA
-├── generacert.sh                # Generar CA + autocertificado
-├── gencerts.sh                  # Generar múltiples certificados
-├── gentlscert.sh                # Generar certificado TLS específico
-├── checkcerts.sh                # Verificar certificados
-├── curlssl.sh                   # Probar HTTPS con curl
-├── tlsx.sh                      # Análisis detallado TLS
-├── verifica_ca.sh               # Verificar cadena CA
-├── instalar.sh                  # Instalar dependencias
-├── apache.txt                   # Configuración Apache
-├── recomendaciones.txt          # Guía de recomendaciones
-└── postcuanticos.txt            # Introducción post-cuántica (2024)
+├── README.md                 # Resumen y recomendaciones
+├── LEEME.md                  # Este fichero (guía detallada)
+├── LICENSE                   # GPL-3.0
+├── ca.jpg                    # Diagrama de CA
+├── pqc.png                   # Infografía de certificados post-cuánticos
+├── verifica_certificado.sh   # ¿Certificado auténtico o simulado? (host y puerto)
+├── verifica_ca.sh            # Auditoría de la PKI de un dominio
+├── crt.sh                    # Subdominios desde Certificate Transparency
+├── checkcerts.sh             # Verificación masiva (fqdn.txt)
+├── tlsx.sh                   # Análisis masivo con tlsx (fqdn.txt)
+├── curlssl.sh                # Detalle de conexión HTTPS con curl
+├── generacert.sh             # CA propia + certificado de servidor
+├── gencerts.sh               # CA, servidor y cliente (Java)
+├── gentlscert.sh             # Certificado autofirmado rápido
+├── instalar.sh               # Instalar tlsx
+├── apache.txt                # Configuración de ejemplo de Apache
+├── recomendaciones.txt       # Guía de recomendaciones
+└── postcuanticos.txt         # Introducción post-cuántica (2024)
 ```
+
+> `apache.txt` es un ejemplo antiguo: usa la clave de la CA como clave del servidor y `SSLCertificateChainFile` (obsoleto desde Apache 2.4.8). En su lugar usar el certificado y la clave del dominio que genera `generacert.sh`.
 
 ---
 
@@ -1589,8 +1618,10 @@ openssl req -x509 -new -key ca-pqc.key -days 3650 -out ca-pqc.crt -subj "/CN=CA 
 ### Crear certificado servidor
 
 ```bash
-openssl req -new -keyout server.key -out server.csr -nodes
-openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 200 -sha256
+openssl req -new -newkey rsa:3072 -keyout server.key -out server.csr -nodes \
+  -subj "/CN=ejemplo.com" -addext "subjectAltName=DNS:ejemplo.com"
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 200 -sha256 \
+  -extfile <(printf 'subjectAltName=DNS:ejemplo.com\nextendedKeyUsage=serverAuth')
 ```
 
 ### Verificar cadena
