@@ -1,4 +1,11 @@
 #!/bin/bash
+#
+# Crea tu propia autoridad certificadora y certificados firmados por ella; En tres bloques:
+# CA: genera clave RSA de 4096 cifrada, la descifra y crea el certificado raíz autofirmado ca.pem, válido 730 días, a nombre de HackingySeguridad, Aldea del Fresno.
+# Servidor: clave y certificado hacking1.pem firmado por tu CA, y lo empaqueta en hacking1.pfx y en keystore Java hacking1.keystore.jks, más el truststore del servidor con la CA.
+# Cliente: lo mismo para client_cdg, con su certificado, su clave en PKCS#8, su .pfx, su keystore y su truststore. Con eso, servidor y cliente se autentican entre sí, típico de aplicaciones Java.
+#
+
 
 # CA Clave y Certificado
 openssl genrsa -aes256 -passout pass:Hacking0 -out ca.pass.key 4096
