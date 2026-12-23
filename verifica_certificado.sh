@@ -1,7 +1,7 @@
 #!/bin/bash
-# (c) hacking y seguridad .com
+# (c) hacking y seguridad .com 2026
 #
-# certificado-verificar.sh - Verifica online si un certificado TLS es
+# verifica-certificado.sh - Verifica online si un certificado TLS es
 # autentico, emitido por la CA que dice, o un autofirmado simulado
 #
 # QUE HACE
@@ -20,7 +20,7 @@
 #   DigiCert, Let's Encrypt ni ninguna CA publica, y ahi se le pilla.
 #
 # USO
-#   ./certificado-verificar.sh host puerto [nombre]
+#   ./verifica-certificado.sh host puerto [nombre]
 #
 #   host    IP o dominio donde esta el servicio. Vale cualquier
 #           servicio TLS: web, correo, VPN, puertos raros de
@@ -37,11 +37,25 @@
 #
 # EJEMPLOS
 #   Servicio de correo en IP y puerto raro, como el de nmap:
-#     ./certificado-verificar.sh 95.216.43.40 4993 pop3.movistar.es
+#     ./verifica-certificado.sh 95.216.43.40 4993 pop3.movistar.es
 #   Web normal, por dominio:
-#     ./certificado-verificar.sh hackingyseguridad.com 443
+#     ./verifica-certificado.sh hackingyseguridad.com 443
 #   Correo por dominio, sin tercer dato:
-#     ./certificado-verificar.sh pop3.movistar.es 995
+#     ./verifica-certificado.sh pop3.movistar.es 995
+#
+# EJEMPLO REAL, CON MI PROPIO DOMINIO
+#   sh verifica-certificado.sh 172.67.214.32 443 hackingyseguridad.com
+#   Host: 172.67.214.32:443  Nombre esperado: hackingyseguridad.com
+#
+#   subject=CN=hackingyseguridad.com
+#   issuer=C=US, O=Let's Encrypt, CN=YE2
+#   notBefore=Nov 30 17:05:09 2026 GMT
+#   notAfter=Feb 28 17:05:08 2027 GMT
+#   X509v3 Subject Alternative Name:
+#       DNS:*.hackingyseguridad.com, DNS:hackingyseguridad.com
+#
+#   /tmp/hoja3375.pem: OK
+#   AUTENTICO: cadena valida hasta una CA de confianza del sistema
 #
 # QUE SIGNIFICA EL RESULTADO
 #   AUTENTICO    la cadena llega hasta una CA publica de confianza
