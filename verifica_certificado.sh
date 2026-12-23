@@ -80,13 +80,23 @@ case "$HOST" in
     *)   CONECTA="$HOST:$PUERTO" ;;
 esac
 
-echo | openssl s_client -connect "$CONECTA" -servername "$NOMBRE" -showcerts 2>/dev/null | sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p' > "$CADENA"
+echo | openssl s_client -connect "$CONECTA" -servername "$NOMBRE" -showcerts 2>/tmp/error$$.txt | sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p' > "$CADENA"
+
+echo "Host: $HOST:$PUERTO  Nombre esperado: $NOMBRE"
+echo
+
+if test ! -s "$CADENA"
+then
+    echo "SIN CONEXION: no se pudo conectar o el servicio no habla TLS"
+    grep -i "error" /tmp/error$$.txt | head -1
+    rm -f "$CADENA" /tmp/error$$.txt
+    exit 2
+fi
+rm -f /tmp/error$$.txt
 
 awk 'BEGIN{c=0} /BEGIN CERT/{c++} c==1 {print} /END CERT/ && c==1 {exit}' "$CADENA" > "$HOJA"
 awk 'BEGIN{c=0} /BEGIN CERT/{c++} c>1 {print}' "$CADENA" > "$INTER"
 
-echo "Host: $HOST:$PUERTO  Nombre esperado: $NOMBRE"
-echo
 openssl x509 -in "$HOJA" -noout -subject -issuer -dates -ext subjectAltName 2>/dev/null
 echo
 
