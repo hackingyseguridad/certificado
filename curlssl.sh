@@ -1,4 +1,4 @@
-#
+# ve una URL HTTPS con curl enseñando todo el detalle de la conexion
 # Ver URL https SSL con curl
 # https://linux.die.net/man/1/curl
 # curl
