@@ -1,7 +1,7 @@
 #!/bin/bash
 # (c) hacking y seguridad .com
 #
-# verifica-certificado.sh - Verifica online si un certificado TLS es
+# verifica_certificado.sh - Verifica online si un certificado TLS es
 # autentico, emitido por la CA que dice, o un autofirmado simulado
 #
 # QUE HACE
@@ -20,7 +20,7 @@
 #   DigiCert, Let's Encrypt ni ninguna CA publica, y ahi se le pilla.
 #
 # USO
-#   ./verifica-certificado.sh host puerto [nombre]
+#   ./verifica_certificado.sh host puerto [nombre]
 #
 #   host    IP o dominio donde esta el servicio. Vale cualquier
 #           servicio TLS: web, correo, VPN, puertos raros de
@@ -37,14 +37,14 @@
 #
 # EJEMPLOS
 #   Servicio de correo en IP y puerto raro, como el de nmap:
-#     ./verifica-certificado.sh 95.216.43.40 4993 pop3.movistar.es
+#     ./verifica_certificado.sh 95.216.43.40 4993 pop3.movistar.es
 #   Web normal, por dominio:
-#     ./verifica-certificado.sh hackingyseguridad.com 443
+#     ./verifica_certificado.sh hackingyseguridad.com 443
 #   Correo por dominio, sin tercer dato:
-#     ./verifica-certificado.sh pop3.movistar.es 995
+#     ./verifica_certificado.sh pop3.movistar.es 995
 #
 # EJEMPLO REAL, CON MI PROPIO DOMINIO
-#   sh verifica-certificado.sh 172.67.214.32 443 hackingyseguridad.com
+#   sh verifica_certificado.sh 172.67.214.32 443 hackingyseguridad.com
 #   Host: 172.67.214.32:443  Nombre esperado: hackingyseguridad.com
 #
 #   subject=CN=hackingyseguridad.com
