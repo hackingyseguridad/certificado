@@ -43,12 +43,12 @@ Algoritmos, tamaños, calendario y comandos en [LEEME.md, Post-Cuántico](LEEME.
 |--------|----------------|-----|
 | `verifica_certificado.sh` | ¿El certificado es auténtico o simulado? (cualquier puerto TLS) | `bash verifica_certificado.sh host puerto [nombre]` |
 | `verifica_ca.sh` | Auditoría de la PKI de un dominio | `sh verifica_ca.sh dominio.com` |
-| `crt.sh` | Subdominios en Certificate Transparency (pendiente de revisar) | `sh crt.sh dominio.com` |
+| `crt.sh` | Subdominios en Certificate Transparency  | `sh crt.sh dominio.com` |
 | `checkcerts.sh` | Verificación masiva de `fqdn.txt` (`host:puerto`) | `bash checkcerts.sh < /dev/null` |
 | `tlsx.sh` | Certificados problemáticos en masa (`fqdn.txt`) | `sh tlsx.sh` |
 | `curlssl.sh` | Detalle de una conexión HTTPS (no valida, usa `-k`) | `bash curlssl.sh https://url` |
 | `generacert.sh` | CA propia y certificado de servidor, instalados en el sistema | `sudo bash generacert.sh` |
-| `gencerts.sh` | CA, servidor y cliente para Java (solo laboratorio) | `bash gencerts.sh` |
+| `gencerts.sh` | CA, servidor y cliente para Java | `bash gencerts.sh` |
 | `gentlscert.sh` | Certificado autofirmado rápido | `bash gentlscert.sh` |
 | `instalar.sh` | Instala `tlsx` | `bash instalar.sh` |
 
