@@ -1,6 +1,6 @@
 ###  Certificado digital, recomendaciones de seguridad
 
-📘 **Guía completa: [LEEME.md](LEEME.md)** — PKI y CA, generación de certificados, scripts, validación, revocación, certificados SSH y post-cuántica, paso a paso.
+**Guía completa: [LEEME.md](LEEME.md)** — PKI y CA, generación de certificados, scripts, validación, revocación, certificados SSH y post-cuántica, paso a paso.
 
 > **Actualizado a diciembre de 2026.**
 
@@ -52,7 +52,7 @@ Algoritmos, tamaños, calendario y comandos en [LEEME.md, Post-Cuántico](LEEME.
 | `gentlscert.sh` | Certificado autofirmado rápido | `bash gentlscert.sh` |
 | `instalar.sh` | Instala `tlsx` | `bash instalar.sh` |
 
-> ⚠️ `verifica_ca.sh` puede dar un autofirmado como `CERTIFICADO CONFIABLE`: para comprobar autenticidad usar `verifica_certificado.sh`. Limitaciones de cada script en [LEEME.md](LEEME.md#scripts-disponibles). Auditar solo sistemas propios o con autorización.
+
 
 ### Inicio rápido
 
