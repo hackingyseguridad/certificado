@@ -1,8 +1,15 @@
 #!/bin/bash
-# (c) hacking y seguridad .com
+# (c) hacking y seguridad .com 2026
 #
 # verifica_fqdn.sh - Verifica  solo 443 TCP , los certificados HTTPS de una
 # lista de dominios, lista en fichero fqnd.txt 
+#
+# Para comorobar antes los fqdn que tienen el puerto 443 tcp abierto : 
+# grep -v '^#\|^$' ${1:-fqdn.txt} | tr -d '\r ' | while read FQDN
+# do
+#    nc -z -w 3 "$FQDN" 443 2>/dev/null && echo "$FQDN"
+# done
+#
 #
 # QUE HACE
 #   Lee los FQDN de fqdn.txt, uno por linea, conecta al puerto 443 de
