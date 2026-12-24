@@ -1,8 +1,8 @@
 #!/bin/bash
 # (c) hacking y seguridad .com
 #
-# verifica_fqdn.sh - Verifica en lote los certificados HTTPS de una
-# lista de dominios, uno detras de otro
+# verifica_fqdn.sh - Verifica  solo 443 TCP , los certificados HTTPS de una
+# lista de dominios, lista en fichero fqnd.txt 
 #
 # QUE HACE
 #   Lee los FQDN de fqdn.txt, uno por linea, conecta al puerto 443 de
