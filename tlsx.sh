@@ -36,13 +36,46 @@
 # SALIDA
 #   certificados.txt  hosts con certificados con problemas
 #   tls.txt           version TLS y cifrado negociado
+#   starttls.txt      certificados de los puertos STARTTLS
 #
-# PUERTOS REVISADOS EN EL PASO 1
-#   443   HTTPS
-#   8443  HTTPS alternativo, paneles de administracion
-#   993   IMAPS (correo entrante)
-#   995   POP3S (correo entrante)
-#   465   SMTPS (correo saliente)
+# PUERTOS CON TLS DIRECTO (se revisan con tlsx)
+#   443    HTTPS
+#   465    SMTPS
+#   563    NNTPS
+#   636    LDAPS
+#   853    DNS sobre TLS
+#   989    FTPS datos
+#   990    FTPS control
+#   992    Telnet sobre TLS
+#   993    IMAPS
+#   995    POP3S
+#   2083   cPanel
+#   2087   WHM
+#   2096   Webmail cPanel
+#   3269   LDAPS Catalogo Global (Active Directory)
+#   4443   HTTPS alternativo
+#   5061   SIP sobre TLS
+#   5223   XMPP con TLS directo, notificaciones
+#   5671   AMQPS
+#   5986   WinRM sobre HTTPS
+#   6443   API de Kubernetes
+#   6697   IRC sobre TLS
+#   7443   HTTPS alternativo
+#   8000   normalmente HTTP, a veces HTTPS
+#   8080   normalmente HTTP, a veces HTTPS
+#   8443   HTTPS alternativo
+#   8883   MQTT sobre TLS
+#   8888   normalmente HTTP, a veces HTTPS
+#   9443   HTTPS alternativo, administracion
+#   10443  HTTPS alternativo
+#
+# PUERTOS STARTTLS (se revisan con openssl)
+#   Empiezan en texto claro y pasan a TLS con una orden,
+#   por eso no se prueban con un handshake TLS directo.
+#   110    POP3
+#   143    IMAP
+#   587    SMTP envio autenticado
+#   Requiere openssl en el PATH.
 #
 # PROBLEMAS QUE DETECTA
 #   expired      certificado caducado
@@ -65,6 +98,9 @@
 # Termina si fqdn.txt no existe o esta vacio
 test -s fqdn.txt || { echo "Error: falta fqdn.txt o esta vacio"; exit 1; }
 
+# Puertos con TLS directo, separados por comas y sin espacios
+PUERTOS=443,465,563,636,853,989,990,992,993,995,2083,2087,2096,3269,4443,5061,5223,5671,5986,6443,6697,7443,8000,8080,8443,8883,8888,9443,10443
+
 # ------------------------------------------------------------
 # 1) Certificados con problemas
 #    -l   lista de hosts
@@ -77,15 +113,35 @@ test -s fqdn.txt || { echo "Error: falta fqdn.txt o esta vacio"; exit 1; }
 #    -o   guarda el resultado en un fichero
 # ------------------------------------------------------------
 echo "[1] Buscando certificados con problemas..."
-tlsx -l fqdn.txt -p 443,8443,993,995,465 -ex -ss -mm -re -un -o certificados.txt
+tlsx -l fqdn.txt -p $PUERTOS -ex -ss -mm -re -un -o certificados.txt
 
 # ------------------------------------------------------------
-# 2) Version TLS y cifrado (puerto 443 por defecto)
-#    -tv      muestra la version TLS negociada
-#    -cipher  muestra el cifrado negociado
-#    -o       guarda el resultado en un fichero
+# 2) Version TLS y cifrado negociado
+#    -tv      muestra la version TLS
+#    -cipher  muestra el cifrado
 # ------------------------------------------------------------
 echo "[2] Version TLS y cifrado..."
-tlsx -l fqdn.txt -tv -cipher -o tls.txt
+tlsx -l fqdn.txt -p $PUERTOS -tv -cipher -o tls.txt
 
-echo "Fin. Resultados en certificados.txt y tls.txt"
+# ------------------------------------------------------------
+# 3) Puertos STARTTLS
+#    Muestra titular, emisor y fecha de caducidad.
+#    No marca los problemas: hay que revisar el fichero.
+#    Un puerto cerrado queda solo con su cabecera.
+#    Un puerto filtrado puede tardar en dar timeout.
+# ------------------------------------------------------------
+echo "[3] Puertos STARTTLS..."
+: > starttls.txt
+for H in `cat fqdn.txt`
+do
+  echo "== $H:110 pop3" >> starttls.txt
+  echo QUIT | openssl s_client -connect $H:110 -starttls pop3 -servername $H 2>/dev/null | openssl x509 -noout -subject -issuer -enddate >> starttls.txt 2>/dev/null
+
+  echo "== $H:143 imap" >> starttls.txt
+  echo QUIT | openssl s_client -connect $H:143 -starttls imap -servername $H 2>/dev/null | openssl x509 -noout -subject -issuer -enddate >> starttls.txt 2>/dev/null
+
+  echo "== $H:587 smtp" >> starttls.txt
+  echo QUIT | openssl s_client -connect $H:587 -starttls smtp -servername $H 2>/dev/null | openssl x509 -noout -subject -issuer -enddate >> starttls.txt 2>/dev/null
+done
+
+echo "Fin. Resultados en certificados.txt, tls.txt y starttls.txt"
